@@ -45,18 +45,20 @@
   ],
   "walkthrough": {
     "file": "assets/guided-demo-walkthrough.gif",
-    "width_px": 1100,
-    "height_px": 896,
-    "frame_delay_ms": 1900,
-    "frame_count": 5,
-    "capture_session": "single Playwright session against the running guided demo at 80% page zoom",
+    "width_px": 992,
+    "height_px": 571,
+    "frame_delay_ms": 2200,
+    "frame_count": 4,
+    "capture_session": "single Playwright session against the running guided demo",
+    "page_zoom_per_frame": [0.8, 0.68, 0.56, 0.475],
+    "banner_pinned_for_scrolled_frames": true,
     "overlays_added": false,
+    "content_edited": false,
     "frames": [
-      {"route": "/", "shows": "Scanner with 8 synthetic candidates and the synthetic banner"},
-      {"route": "/ (DEMO1)", "shows": "Candidate detail drawer with short pressure, ignition, news, sentiment, and the synthetic banner"},
-      {"route": "/advanced (Methodology Comparison)", "shows": "Guided banner, provider health, mode tabs, and the start of the comparison section"},
-      {"route": "/advanced (Methodology Comparison)", "shows": "Pressure/ignition plot, 6 plotted and 2 unplotted, and the classification table with UNEVALUABLE rows preserved"},
-      {"route": "/advanced (Research Summary)", "shows": "Frozen research totals beside the synthetic current panel and the explicit separation note"}
+      {"route": "/", "shows": "Scanner with 8 synthetic candidates, all five classifications, and the synthetic banner"},
+      {"route": "/ (DEMO1)", "shows": "Candidate detail drawer from the synthetic banner and header through short pressure, ignition, news, and catalyst/sentiment"},
+      {"route": "/advanced (Methodology Comparison)", "shows": "Synthetic banner, comparison heading, pressure/ignition plot (6 plotted, 2 unplotted), and the table with UNEVALUABLE rows preserved"},
+      {"route": "/advanced (Research Summary)", "shows": "Synthetic banner, frozen research totals, the panel-separation note, and the synthetic current panel"}
     ]
   },
   "invariants": {

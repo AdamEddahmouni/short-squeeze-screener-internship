@@ -28,7 +28,7 @@ GUIDED_DEMO=1 HOST=0.0.0.0 SQUEEZE_APP_MODE=FROZEN_DEMO \
 
 | File | Route | What it shows |
 |---|---|---|
-| [`guided-demo-walkthrough.gif`](assets/guided-demo-walkthrough.gif) | `/` → `/advanced` | Five-frame walkthrough: Scanner, `DEMO1` detail drawer, methodology comparison header, comparison plot and table, research summary |
+| [`guided-demo-walkthrough.gif`](assets/guided-demo-walkthrough.gif) | `/` → `/advanced` | Four-frame walkthrough: Scanner, `DEMO1` detail drawer, methodology comparison plot and table, research summary |
 | [`guided-scanner.png`](assets/guided-scanner.png) | `/` | Scanner with 8 synthetic candidates, classification spread, synthetic banner, synthetic provider label |
 | [`guided-methodology-comparison.png`](assets/guided-methodology-comparison.png) | `/advanced` → Methodology Comparison | Pressure/ignition landscape: 6 plotted, 2 unplotted because a dimension is missing; comparison table with `UNEVALUABLE` rows preserved |
 | [`guided-candidate-detail.png`](assets/guided-candidate-detail.png) | `/` → DEMO1 | Detail drawer with short pressure, ignition, headlines, sentiment, and the synthetic notice |
@@ -41,13 +41,18 @@ GUIDED_DEMO=1 HOST=0.0.0.0 SQUEEZE_APP_MODE=FROZEN_DEMO \
   80% so the full classification table fits the 992 CSS-pixel preview viewport.
   The application itself is unchanged; the zoom is a capture convenience.
 - The comparison table is wider than the preview viewport and scrolls horizontally at normal zoom. The capture shows the classification, why-listed, pressure, ignition, and coverage columns; the remaining columns are available by scrolling.
-- No text, number, row, or banner was edited or added after capture. The walkthrough
-  GIF is a straight frame sequence from one Playwright session: 80% page zoom,
-  1.9 s per frame, 1100 px wide, no overlays, transitions, or added captions.
-- The synthetic banner is visible in every static image, and in the walkthrough's
-  Scanner and detail frames. The scrolled comparison and summary frames carry their
-  own explicit notices: `DESCRIPTIVE RESEARCH LANDSCAPE — EXPERIMENTAL RESEARCH
-  CLASSIFICATION` and `Panel 2 is the GUIDED SYNTHETIC DEMO … never combined`.
+- No text, number, row, or banner was edited, added, or retouched after capture.
+  The walkthrough GIF is a straight frame sequence from one Playwright session:
+  992 × 571 px, four frames at 2.2 s, no overlays, transitions, or added captions.
+- Each view was captured at the page zoom that fills that frame without cropping
+  content: 0.8 (Scanner), 0.68 (detail), 0.56 (comparison), 0.475 (summary).
+- For the two scrolled frames, the application's own synthetic banner was pinned to
+  the top of the viewport during capture so it stays visible. Its text is unmodified
+  and no other layout was changed.
+- The synthetic banner is visible in every static image and every walkthrough
+  frame. The scrolled frames also keep their own notices: `DESCRIPTIVE RESEARCH
+  LANDSCAPE — EXPERIMENTAL RESEARCH CLASSIFICATION` and `Panel 2 is the GUIDED
+  SYNTHETIC DEMO … never combined`.
 - The frozen research panel is labeled as real historical research and is never
   combined with the synthetic panel.
 

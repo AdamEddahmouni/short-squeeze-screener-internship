@@ -24,9 +24,8 @@ return `UNKNOWN`; it is never silently converted to `FAIL` or `0`.
 *Guided synthetic demo walkthrough: Scanner → candidate detail → methodology
 comparison → research summary. Eight fictional tickers (`DEMO1`–`DEMO8`) run
 through the real session, 25-rule evaluator, methodology layer, and browser
-views. The synthetic-data banner is visible on the Scanner and detail frames, and
-every later screen carries an explicit synthetic or experimental notice. No live
-provider is contacted and nothing here is predictive validation.*
+views. The synthetic-data banner stays on screen in every frame. No live provider
+is contacted and nothing here is predictive validation.*
 
 ## What this is
 
