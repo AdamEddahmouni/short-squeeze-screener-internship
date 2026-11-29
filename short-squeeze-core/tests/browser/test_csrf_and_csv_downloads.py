@@ -323,7 +323,9 @@ def test_csrf_token_flow_and_both_csv_downloads(
         assert scanner_name.endswith(".csv")
         assert scanner_path.stat().st_size > 0
         assert scanner_meta["mode"] == "CURRENT"
-        assert scanner_meta["filters"] == f"min_price={FILTER_MIN_PRICE}"
+        # The scanner names filters from their DOM ids (``filter-min-price``),
+        # while the advanced page uses API parameter names (``min_price``).
+        assert scanner_meta["filters"] == f"min-price={FILTER_MIN_PRICE}"
         assert scanner_meta["sort"] == "percentage_change desc"
         assert len(scanner_header.split(",")) == 12
         assert scanner_header.startswith("symbol,price,change_pct,")
