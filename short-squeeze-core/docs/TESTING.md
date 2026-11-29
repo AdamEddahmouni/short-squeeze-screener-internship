@@ -7,7 +7,7 @@ python -m pip install -e ".[test]"
 make test
 ```
 
-The `make test` suite is the offline product suite used by CI: **1,766 passed,
+The `make test` suite is the offline product suite used by CI: **1,790 passed,
 43 skipped** at version 0.16.0 (Python 3.12, Linux). It covers the application,
 adapters, evidence, metrics, evaluation, readiness, research, release, and
 calibration packages with synthetic providers. No Finviz, NewsAPI, Finnhub, SEC
@@ -23,17 +23,19 @@ artifacts.
 
 ## Browser smoke
 
-The real-browser smoke test forces CSRF on, verifies the token endpoint and
-403/200 mutation behavior, and inspects both downloaded CSV files:
+The real-browser smoke test verifies the explicit token flow, cloud-mode CSRF
+enforcement without a `CSRF_PROTECTION` override, the public demo's hidden
+mutation controls and 403 write rejection, and both downloaded CSV files:
 
 ```bash
 python -m pip install -e ".[test,browser]"
-python -m playwright install chromium
+python -m playwright install --with-deps chromium
 make test-browser
 ```
 
-The `Browser smoke (Playwright)` CI job runs this on pull requests. It starts its
-own frozen/guided server on a free loopback port and does not contact providers.
+The `Browser smoke (Playwright)` CI job runs this on pull requests. Each case
+starts its own guided server on a free loopback port and does not contact
+providers.
 
 ## Focused checks
 
