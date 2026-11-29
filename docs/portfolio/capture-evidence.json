@@ -43,6 +43,22 @@
       "shows": "real frozen research totals and the synthetic current panel, explicitly separated"
     }
   ],
+  "walkthrough": {
+    "file": "assets/guided-demo-walkthrough.gif",
+    "width_px": 1100,
+    "height_px": 896,
+    "frame_delay_ms": 1900,
+    "frame_count": 5,
+    "capture_session": "single Playwright session against the running guided demo at 80% page zoom",
+    "overlays_added": false,
+    "frames": [
+      {"route": "/", "shows": "Scanner with 8 synthetic candidates and the synthetic banner"},
+      {"route": "/ (DEMO1)", "shows": "Candidate detail drawer with short pressure, ignition, news, sentiment, and the synthetic banner"},
+      {"route": "/advanced (Methodology Comparison)", "shows": "Guided banner, provider health, mode tabs, and the start of the comparison section"},
+      {"route": "/advanced (Methodology Comparison)", "shows": "Pressure/ignition plot, 6 plotted and 2 unplotted, and the classification table with UNEVALUABLE rows preserved"},
+      {"route": "/advanced (Research Summary)", "shows": "Frozen research totals beside the synthetic current panel and the explicit separation note"}
+    ]
+  },
   "invariants": {
     "live_provider_contacted": false,
     "brokerage_account_accessed": false,
@@ -50,7 +66,8 @@
     "frozen_research_modified": false,
     "synthetic_rows_in_frozen_fixture": false,
     "predictive_validation_claimed": false,
-    "synthetic_banner_present_in_every_capture": true
+    "synthetic_banner_present_in_every_static_capture": true,
+    "walkthrough_frames_carry_synthetic_or_experimental_notice": true
   },
   "notes": [
     "All prices, headlines, filings, borrow observations and sentiment labels are invented.",
