@@ -21,6 +21,20 @@ public repository. A failure there usually means the prerequisite is absent, not
 that the product regressed. Run them only in the environment that owns those
 artifacts.
 
+## Browser smoke
+
+The real-browser smoke test forces CSRF on, verifies the token endpoint and
+403/200 mutation behavior, and inspects both downloaded CSV files:
+
+```bash
+python -m pip install -e ".[test,browser]"
+python -m playwright install chromium
+make test-browser
+```
+
+The `Browser smoke (Playwright)` CI job runs this on pull requests. It starts its
+own frozen/guided server on a free loopback port and does not contact providers.
+
 ## Focused checks
 
 ```bash

@@ -33,3 +33,29 @@ jobs:
 
       - name: Run offline product suite
         run: make test
+
+  browser-smoke:
+    name: Browser smoke (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: short-squeeze-core
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: short-squeeze-core/pyproject.toml
+
+      - name: Install package and browser dependencies
+        run: |
+          python -m pip install -e ".[test,browser]"
+          python -m playwright install --with-deps chromium
+
+      - name: Run browser smoke
+        run: make test-browser
