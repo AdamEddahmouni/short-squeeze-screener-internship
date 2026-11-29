@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#090d13">
 <meta name="description" content="Short Squeeze Research Scanner">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>%E2%9A%A1</text></svg>">
 <title>Short Squeeze Scanner</title>
@@ -16,11 +18,11 @@
     <p class="scanner-disclaimer">EXPERIMENTAL RESEARCH CLASSIFICATION — NOT PREDICTIVE VALIDATION</p>
   </div>
   <div class="scanner-actions">
-    <div class="mode-toggle-group">
-      <button id="btn-mode-frozen" class="mode-toggle active" type="button" title="Pre-computed research cases">FROZEN</button>
-      <button id="btn-mode-live" class="mode-toggle" type="button" title="Real-time IBKR discovery + live providers">LIVE</button>
+    <div class="mode-toggle-group" role="group" aria-label="Data mode">
+      <button id="btn-mode-frozen" class="mode-toggle active" type="button" title="Pre-computed research cases" aria-pressed="true">FROZEN</button>
+      <button id="btn-mode-live" class="mode-toggle" type="button" title="Real-time IBKR discovery + live providers" aria-pressed="false">LIVE</button>
     </div>
-    <span id="scan-status-pill" class="scan-status-pill none" title="Scan readiness">—</span>
+    <span id="scan-status-pill" class="scan-status-pill none" title="Scan readiness" role="status">—</span>
     <button id="btn-export-snapshot" class="btn" type="button" title="Write JSON + CSV snapshot to server export folder">Export snapshot</button>
     <button id="btn-export-csv" class="btn" type="button" title="Download current table as CSV">Export CSV</button>
     <a id="advanced-link" class="advanced-link" href="/advanced" title="Research & Diagnostics">Advanced</a>
@@ -105,7 +107,7 @@
     </div>
   </details>
   <div class="control-group right refresh-group">
-    <button id="btn-show-news-panel" class="btn" type="button">Show news panel</button>
+    <button id="btn-show-news-panel" class="btn" type="button" hidden>Show news panel</button>
     <span id="refresh-clock" class="refresh-clock muted" title="Data freshness">
       <span class="timer-dot" id="timer-dot"></span>
       <span id="timer-text">--</span>
@@ -122,12 +124,12 @@
   <div id="blocker-content" class="blocker-content" hidden></div>
 </section>
 
-<p id="status-line" class="status-line" hidden></p>
+<p id="status-line" class="status-line" hidden role="status" aria-live="polite"></p>
 
 <div id="classification-legend" class="classification-legend"></div>
 
 <main class="scanner-main">
-  <div class="table-scroll">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Candidate scan results, scrollable">
     <table id="scanner-table">
       <thead><tr id="scanner-head"></tr></thead>
       <tbody id="scanner-body">
@@ -139,17 +141,17 @@
     <div class="news-feed-header">
       <h2 id="news-feed-title" class="news-feed-title">News</h2>
       <div id="news-panel-controls" class="news-panel-controls">
-        <button id="news-panel-menu-btn" class="news-panel-btn news-panel-menu-btn" type="button" title="Panel layout" aria-haspopup="true">⋯</button>
+        <button id="news-panel-menu-btn" class="news-panel-btn news-panel-menu-btn" type="button" title="Panel layout" aria-label="Panel layout" aria-haspopup="true" aria-expanded="false" aria-controls="news-panel-menu">⋯</button>
         <div id="news-panel-menu" class="news-panel-menu" hidden>
           <button class="news-panel-btn" data-news-panel="default" type="button">Default</button>
           <button class="news-panel-btn" data-news-panel="compact" type="button">Compact</button>
           <button class="news-panel-btn" data-news-panel="wide" type="button">Wide</button>
         </div>
-        <button id="news-panel-hide-btn" class="news-panel-btn" data-news-panel="collapsed" type="button" title="Hide news panel">Hide</button>
+        <button id="news-panel-hide-btn" class="news-panel-btn" data-news-panel="collapsed" type="button" title="Hide news panel" aria-label="Hide news panel">Hide</button>
       </div>
       <div id="news-feed-toggles" class="news-feed-toggles">
-        <button class="nf-pill active" data-nf-filter="">All</button>
-        <button class="nf-pill" data-nf-filter="PRIME">PRIME</button>
+        <button class="nf-pill active" data-nf-filter="" aria-pressed="true">All</button>
+        <button class="nf-pill" data-nf-filter="PRIME" aria-pressed="false">PRIME</button>
       </div>
       <span id="news-feed-updated" class="news-feed-updated" hidden></span>
     </div>
@@ -159,15 +161,21 @@
   </aside>
 </main>
 
-<div id="detail-overlay" class="detail-overlay" hidden>
+<div id="detail-overlay" class="detail-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="drawer-title">
   <div id="detail-drawer" class="detail-drawer">
     <div class="drawer-header">
       <div class="drawer-title" id="drawer-title"></div>
-      <button id="btn-close-detail" class="btn drawer-close" type="button">&times;</button>
+      <button id="btn-close-detail" class="btn drawer-close" type="button" aria-label="Close candidate detail">&times;</button>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
   </div>
 </div>
+
+<footer class="app-footer">
+  <p>Read-only research application. No orders, no account data, no trading action, no
+     squeeze score, no probability, no ranking, no target or stop. Missing evidence is
+     displayed as missing.</p>
+</footer>
 
 <script src="/static/shared.js"></script>
 <script src="/static/scanner.js"></script>

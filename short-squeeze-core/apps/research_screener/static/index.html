@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#090d13">
 <meta name="description" content="Short Squeeze Research Screener">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>%E2%9A%A1</text></svg>">
 <title>Short Squeeze Research Screener</title>
@@ -37,10 +39,10 @@
 <nav class="controls">
   <div class="control-group">
     <span class="control-label">Mode</span>
-    <button id="btn-frozen" class="tab active" type="button">Frozen Research</button>
-    <button id="btn-current" class="tab" type="button">Current screen</button>
-    <button id="btn-comparison" class="tab" type="button">Methodology Comparison</button>
-    <button id="btn-research-summary" class="tab" type="button">Research Summary</button>
+    <button id="btn-frozen" class="tab active" type="button" aria-pressed="true">Frozen Research</button>
+    <button id="btn-current" class="tab" type="button" aria-pressed="false">Current screen</button>
+    <button id="btn-comparison" class="tab" type="button" aria-pressed="false">Methodology Comparison</button>
+    <button id="btn-research-summary" class="tab" type="button" aria-pressed="false">Research Summary</button>
   </div>
 
   <div class="control-group" id="current-controls" hidden>
@@ -82,7 +84,7 @@
       <option value="provider_scanner_order">Provider scanner order</option>
     </select>
     <label class="checkbox"><input id="sort-desc" type="checkbox"> desc</label>
-    <button id="btn-more-filters" class="btn" type="button">More filters</button>
+    <button id="btn-more-filters" class="btn" type="button" aria-expanded="false" aria-controls="advanced-filters">More filters</button>
   </div>
 
   <div class="control-group right">
@@ -138,12 +140,12 @@
   </p>
 </div>
 
-<p id="status-line" class="status-line"></p>
+<p id="status-line" class="status-line" role="status" aria-live="polite"></p>
 
 <main>
   <section id="screener-panel" class="panel">
     <h2>Screener <span id="row-count" class="muted"></span></h2>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Candidate screener table, scrollable">
       <table id="screener-table">
         <thead><tr id="screener-head"></tr></thead>
         <tbody id="screener-body">
@@ -218,14 +220,14 @@
       <span id="plotted-count">0 plotted</span> ·
       <span id="unplotted-count">0 unplotted because required evidence is missing</span>
     </p>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Methodology comparison table, scrollable">
       <table id="methodology-table">
         <thead><tr>
-          <th>Symbol</th><th>Legacy Classification</th><th>Peer Reference Status</th><th>Evidence-Gated Classification</th>
-          <th>Why Listed</th><th>Pressure</th><th>Ignition</th><th>Evidence Coverage</th><th>% Change</th>
-          <th>Relative Volume</th><th>Float</th><th>Short Float</th>
-          <th>Canonical PASS</th><th>Canonical FAIL</th><th>Canonical UNKNOWN</th>
-          <th>Research Detection</th><th>Trend</th><th>Provider</th><th>Freshness</th><th>Updated</th>
+          <th scope="col">Symbol</th><th scope="col">Legacy Classification</th><th scope="col">Peer Reference Status</th><th scope="col">Evidence-Gated Classification</th>
+          <th scope="col">Why Listed</th><th scope="col">Pressure</th><th scope="col">Ignition</th><th scope="col">Evidence Coverage</th><th scope="col">% Change</th>
+          <th scope="col">Relative Volume</th><th scope="col">Float</th><th scope="col">Short Float</th>
+          <th scope="col">Canonical PASS</th><th scope="col">Canonical FAIL</th><th scope="col">Canonical UNKNOWN</th>
+          <th scope="col">Research Detection</th><th scope="col">Trend</th><th scope="col">Provider</th><th scope="col">Freshness</th><th scope="col">Updated</th>
         </tr></thead>
         <tbody id="methodology-body"></tbody>
       </table>

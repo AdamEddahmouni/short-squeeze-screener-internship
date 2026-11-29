@@ -661,14 +661,19 @@ function renderHead() {
   SCANNER_COLUMNS.forEach(function (col) {
     var th = document.createElement("th");
     th.textContent = col.label;
+    th.scope = "col";
     if (col.headerHint) th.title = col.headerHint;
     if (col.sortable) {
       th.classList.add("sortable");
       th.setAttribute("data-key", col.key);
+      th.tabIndex = 0;
       if (state.sortKey === col.key) {
         th.classList.add(state.sortDesc ? "sorted-desc" : "sorted-asc");
+        th.setAttribute("aria-sort", state.sortDesc ? "descending" : "ascending");
+      } else {
+        th.setAttribute("aria-sort", "none");
       }
-      th.addEventListener("click", function () {
+      var activateSort = function () {
         if (state.sortKey === col.key) {
           state.sortDesc = !state.sortDesc;
         } else {
@@ -677,6 +682,15 @@ function renderHead() {
         }
         renderHead();
         renderRows(state.filteredRows);
+        var refreshed = document.querySelector('#scanner-head th[data-key="' + col.key + '"]');
+        if (refreshed) refreshed.focus();
+      };
+      th.addEventListener("click", activateSort);
+      th.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activateSort();
+        }
       });
     }
     if (col.primary) th.classList.add("primary");
@@ -749,9 +763,18 @@ function renderRows(rows) {
 
     var tr = document.createElement("tr");
     tr.className = "clickable cls-" + cls;
+    tr.setAttribute("data-symbol", row.symbol);
     if (hasEvaluableRules(row)) tr.classList.add("rule-evaluable");
     if (state.selected === row.symbol) tr.classList.add("selected");
+    tr.tabIndex = 0;
+    tr.setAttribute("aria-haspopup", "dialog");
     tr.addEventListener("click", function () { selectSymbol(row.symbol); });
+    tr.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectSymbol(row.symbol);
+      }
+    });
     SCANNER_COLUMNS.forEach(function (col) {
       tr.appendChild(cellContent(row, col));
     });
@@ -790,6 +813,7 @@ function renderClassificationLegend() {
     badge.title = "Click to filter table to " + cls.replace(/_/g, " ") + " (" + n + ")";
     badge.setAttribute("role", "button");
     badge.tabIndex = 0;
+    badge.setAttribute("aria-pressed", activeFilter === cls ? "true" : "false");
     badge.addEventListener("click", function () {
       var select = el("filter-classification");
       var current = select ? select.value : "";
@@ -894,6 +918,7 @@ function renderTriageFilters(rows) {
     btn.className = "triage-btn" + tone + (state.triageFilter === def.id ? " active" : "");
     btn.type = "button";
     btn.setAttribute("data-triage", def.id);
+    btn.setAttribute("aria-pressed", state.triageFilter === def.id ? "true" : "false");
     btn.textContent = def.label + " (" + def.count + ")";
     wrap.appendChild(btn);
   });
@@ -1049,12 +1074,20 @@ function applyFilters(rows) {
 
 /* ------------------------------------------------------------------ detail drawer */
 
+var lastDetailFocus = null;
+var lastDetailSymbol = null;
+
 function openDetail(symbol) {
   var overlay = el("detail-overlay");
+  lastDetailFocus = document.activeElement;
+  lastDetailSymbol = symbol;
   overlay.hidden = false;
   overlay.style.display = "flex";
+  document.body.classList.add("drawer-open");
   el("drawer-title").textContent = "Loading " + symbol + "...";
   el("drawer-body").textContent = "";
+  var closeBtn = el("btn-close-detail");
+  if (closeBtn) closeBtn.focus();
   buildDetail(symbol);
 }
 
@@ -1064,8 +1097,20 @@ function closeDetail() {
     overlay.hidden = true;
     overlay.style.display = "none";
   }
+  document.body.classList.remove("drawer-open");
+  var restoreSymbol = lastDetailSymbol;
+  var restoreFocus = lastDetailFocus;
   state.selected = null;
   renderRows(state.filteredRows || []);
+  if (restoreSymbol) {
+    var row = document.querySelector('#scanner-body tr[data-symbol="' + restoreSymbol + '"]');
+    if (row) row.focus();
+  }
+  if (document.activeElement === document.body && restoreFocus && restoreFocus.isConnected) {
+    restoreFocus.focus();
+  }
+  lastDetailFocus = null;
+  lastDetailSymbol = null;
 }
 
 function selectSymbol(symbol) {
@@ -1449,8 +1494,14 @@ async function loadFrozenScanner() {
 function updateModeUI(mode) {
   var frozenBtn = el("btn-mode-frozen");
   var liveBtn = el("btn-mode-live");
-  if (frozenBtn) frozenBtn.classList.toggle("active", mode === "FROZEN");
-  if (liveBtn) liveBtn.classList.toggle("active", mode === "CURRENT");
+  if (frozenBtn) {
+    frozenBtn.classList.toggle("active", mode === "FROZEN");
+    frozenBtn.setAttribute("aria-pressed", mode === "FROZEN" ? "true" : "false");
+  }
+  if (liveBtn) {
+    liveBtn.classList.toggle("active", mode === "CURRENT");
+    liveBtn.setAttribute("aria-pressed", mode === "CURRENT" ? "true" : "false");
+  }
 }
 
 function switchMode(mode) {
@@ -1574,6 +1625,8 @@ function renderProviderBar(caps) {
   btn.type = "button";
   btn.id = "providers-toggle";
   btn.className = "providers-btn";
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "providers-popover");
   if (!degraded.length) {
     btn.textContent = "Providers OK";
     btn.title = "All configured providers connected";
@@ -1612,12 +1665,15 @@ function renderProviderBar(caps) {
   btn.addEventListener("click", function (e) {
     e.stopPropagation();
     pop.hidden = !pop.hidden;
+    btn.setAttribute("aria-expanded", pop.hidden ? "false" : "true");
   });
   if (!state.providerPopoverBound) {
     state.providerPopoverBound = true;
     document.addEventListener("click", function () {
       var p = el("providers-popover");
+      var t = el("providers-toggle");
       if (p) p.hidden = true;
+      if (t) t.setAttribute("aria-expanded", "false");
     });
   }
 }
@@ -1787,8 +1843,10 @@ function setupNewsFeedToggles() {
     // Update active state
     toggles.querySelectorAll(".nf-pill").forEach(function (p) {
       p.classList.remove("active");
+      p.setAttribute("aria-pressed", "false");
     });
     pill.classList.add("active");
+    pill.setAttribute("aria-pressed", "true");
 
     // Update filter and refresh
     newsFeedFilter = pill.getAttribute("data-nf-filter") || "";
@@ -1811,9 +1869,15 @@ function applyNewsPanelMode(mode) {
   var menu = el("news-panel-menu");
   if (menu) {
     menu.querySelectorAll("[data-news-panel]").forEach(function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-news-panel") === state.newsPanelMode);
+      var selected = btn.getAttribute("data-news-panel") === state.newsPanelMode;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-pressed", selected ? "true" : "false");
     });
   }
+  var menuBtn = el("news-panel-menu-btn");
+  if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+  var showBtn = el("btn-show-news-panel");
+  if (showBtn) showBtn.hidden = state.newsPanelMode !== "collapsed";
 }
 
 function setupNewsPanelControls() {
@@ -1825,11 +1889,12 @@ function setupNewsPanelControls() {
     menuBtn.addEventListener("click", function (e) {
       e.stopPropagation();
       menu.hidden = !menu.hidden;
+      menuBtn.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
     });
     document.addEventListener("click", function () {
       if (menu) menu.hidden = true;
+      menuBtn.setAttribute("aria-expanded", "false");
     });
-    menu.addEventListener("click", function (e) { e.stopPropagation(); });
   }
   controls.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-news-panel]");
@@ -1837,6 +1902,7 @@ function setupNewsPanelControls() {
     e.preventDefault();
     applyNewsPanelMode(btn.getAttribute("data-news-panel") || "compact");
     if (menu) menu.hidden = true;
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
   });
   applyNewsPanelMode(state.newsPanelMode);
 }
@@ -1918,7 +1984,25 @@ function init() {
   });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closeDetail();
+    var overlay = el("detail-overlay");
+    if (e.key === "Escape" && overlay && !overlay.hidden) closeDetail();
+  });
+
+  el("detail-overlay").addEventListener("keydown", function (e) {
+    if (e.key !== "Tab") return;
+    var focusable = el("detail-overlay").querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   // Mode toggle buttons

@@ -13,20 +13,20 @@ const N_A = "N/A";
 const newsCache = {};
 
 const CLASS_COLORS = {
-  PRIME: "#56d68b",
+  PRIME: "#5fd39a",
   SUBPRIME: "#6fa8ff",
-  WATCH: "#ffca57",
-  NOT_QUALIFIED: "#ff7d7d",
+  WATCH: "#f4c152",
+  NOT_QUALIFIED: "#f07878",
   UNEVALUABLE: "#8b98a9",
-  CONFLICTED: "#cbb6f0",
+  CONFLICTED: "#b9a0e6",
   REFERENCE_DEFINITION_INCOMPLETE: "#9aa8bc",
 };
 
 const PRESSURE_COLORS = {
-  high: "#56d68b",
-  mid: "#ffca57",
-  low: "#ff7d7d",
-  none: "#8b98a9",
+  high: "#4cc38a",
+  mid: "#f0b44c",
+  low: "#f06a6a",
+  none: "#6f7f93",
 };
 
 function pressureColor(v) {
