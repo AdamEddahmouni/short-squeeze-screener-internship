@@ -246,7 +246,12 @@ def test_cloud_capability_report_never_claims_local_ibkr_connected(tmp_path, mon
         assert frozen["data"]["source_kind"] == "SANITIZED_AGGREGATE"
         assert frozen["data"]["row_count"] == 13
 
-        request = Request(base + "/api/export?mode=FROZEN_RESEARCH", method="POST")
+        _, csrf = get_json(base, "/api/csrf-token")
+        request = Request(
+            base + "/api/export?mode=FROZEN_RESEARCH",
+            method="POST",
+            headers={"X-CSRF-Token": csrf["csrf_token"]},
+        )
         with urlopen(request, timeout=30) as response:
             exported = json.loads(response.read())
         assert exported["row_count"] == 13

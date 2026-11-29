@@ -24,20 +24,22 @@ Public API errors and release tools omit secret values, private absolute paths,
 tracebacks, and personal identifiers. The release audit reports category, relative
 path, line number, and counts while withholding matched content.
 
-## Opt-in API hardening (default off)
+## API hardening
 
-These flags keep a public demo URL usable until operators intentionally enable
-them. Set via process environment or platform secrets (see `.env.example`).
+Cloud provider mode enforces CSRF by default. Set `CSRF_PROTECTION=0` only for
+a deliberate opt-out; local mode defaults off. `LOCK_SENSITIVE_API` remains
+opt-in. Set flags via process environment or platform secrets (see
+`.env.example`).
 
 | Variable | Default | Effect |
 |---|---|---|
-| `CSRF_PROTECTION` | off | When `1`/`true`, state-changing requests require `X-CSRF-Token` matching the `squeeze_csrf` cookie from `GET /api/csrf-token` |
+| `CSRF_PROTECTION` | cloud: on; local: off | State-changing requests require `X-CSRF-Token` matching the `squeeze_csrf` cookie from `GET /api/csrf-token` |
 | `LOCK_SENSITIVE_API` | off | When `1`/`true`, cloud mode rejects unauthenticated `/api/export`, `/api/logs/*`, and `/api/collectors/*` unless a valid CSRF cookie/header pair is present. `LOCAL_FULL` remains open |
 
 If a CSRF cookie is already present, mutating requests validate it even when
 `CSRF_PROTECTION` is off (soft-gate for local UI adoption without redeploy secrets).
 
-Enable only after clients can obtain and send the token pair. Recipe:
+Clients must fetch the token pair before mutating in cloud mode. Recipe:
 [how-to-guides.md](how-to-guides.md#enable-optional-security-locks).
 
 ## Public demo profile (read-only)

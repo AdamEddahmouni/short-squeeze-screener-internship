@@ -63,7 +63,8 @@ make check-railway-mirror
 | `PORT` | Usually injected by the platform |
 | `FINVIZ_API_KEY` / `FINNHUB_KEY` | For live cloud screening |
 | `NEWSAPI_KEY` | Optional |
-| `CSRF_PROTECTION` / `LOCK_SENSITIVE_API` | Optional; default off |
+| `CSRF_PROTECTION` | Cloud default on; set `0` only for a deliberate opt-out |
+| `LOCK_SENSITIVE_API` | Optional; default off |
 | `SQUEEZE_PUBLIC_DEMO` | `1` for a read-only `FROZEN_DEMO` public demo; requires `HOST=0.0.0.0` to accept external connections |
 
 Do not configure a local-only IBKR probe. Optional IB Gateway sidecar:
@@ -77,8 +78,11 @@ make deploy
 ```
 
 The GitHub Actions deploy is gated by reusable calls to the offline product
-suite and the public release audit. A red check prevents the upload; the job
-only writes a deployment success status after `/health` passes.
+suite and the public release audit. Set the repository variable `DEPLOY_URL` to
+the verified HTTPS origin; the workflow fails before uploading when it is
+missing. A red check prevents the upload; the job only writes a deployment
+success status after `/health` and `tools/integration_acceptance.py` pass. No
+hosted demo URL is advertised in the README.
 
 For a read-only public demo, use `SQUEEZE_APP_MODE=FROZEN_DEMO`,
 `SQUEEZE_PUBLIC_DEMO=1`, `HOST=0.0.0.0`, and no provider credentials. See

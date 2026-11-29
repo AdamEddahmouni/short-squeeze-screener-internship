@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-import threading
 
 from apps.research_screener import session_state
 from apps.research_screener.deployment import DeploymentMode
@@ -223,9 +224,9 @@ def test_sensitive_api_lock_default_off_and_on(tmp_path, monkeypatch):
         monkeypatch.delenv("LOCK_SENSITIVE_API", raising=False)
 
 
-def test_csrf_protection_opt_in_default_off(tmp_path, monkeypatch):
+def test_local_csrf_is_off_by_default_and_can_be_enabled(tmp_path, monkeypatch):
     monkeypatch.delenv("CSRF_PROTECTION", raising=False)
-    server, thread, base = _start_server(tmp_path)
+    server, thread, base = _start_server(tmp_path, mode=DeploymentMode.LOCAL_FULL)
     try:
         req = Request(base + "/api/live/auto?enabled=false", method="POST", data=b"")
         with urlopen(req, timeout=10) as response:
@@ -236,7 +237,7 @@ def test_csrf_protection_opt_in_default_off(tmp_path, monkeypatch):
         thread.join(timeout=5)
 
     monkeypatch.setenv("CSRF_PROTECTION", "1")
-    server, thread, base = _start_server(tmp_path)
+    server, thread, base = _start_server(tmp_path, mode=DeploymentMode.LOCAL_FULL)
     try:
         req = Request(base + "/api/live/auto?enabled=false", method="POST", data=b"")
         try:
@@ -244,6 +245,71 @@ def test_csrf_protection_opt_in_default_off(tmp_path, monkeypatch):
             raise AssertionError("expected CSRF rejection")
         except HTTPError as exc:
             assert exc.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        monkeypatch.delenv("CSRF_PROTECTION", raising=False)
+
+
+def test_cloud_csrf_defaults_on_and_accepts_the_issued_token(tmp_path, monkeypatch):
+    monkeypatch.delenv("CSRF_PROTECTION", raising=False)
+    server, thread, base = _start_server(tmp_path)
+    try:
+        req = Request(base + "/api/live/auto?enabled=false", method="POST", data=b"")
+        try:
+            urlopen(req, timeout=10)
+            raise AssertionError("expected cloud CSRF rejection without a token")
+        except HTTPError as exc:
+            assert exc.code == 403
+
+        with urlopen(base + "/api/csrf-token", timeout=10) as response:
+            csrf = json.loads(response.read())
+            cookie = response.headers.get("Set-Cookie", "")
+        assert csrf["csrf_protection"] is True
+        assert "squeeze_csrf=" in cookie
+        assert "SameSite=Strict" in cookie
+
+        req = Request(
+            base + "/api/live/auto?enabled=false",
+            method="POST",
+            data=b"",
+            headers={"X-CSRF-Token": csrf["csrf_token"]},
+        )
+        with urlopen(req, timeout=10) as response:
+            assert response.status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        monkeypatch.delenv("CSRF_PROTECTION", raising=False)
+
+
+def test_cloud_csrf_explicit_opt_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("CSRF_PROTECTION", "0")
+    server, thread, base = _start_server(tmp_path)
+    try:
+        req = Request(base + "/api/live/auto?enabled=false", method="POST", data=b"")
+        with urlopen(req, timeout=10) as response:
+            assert response.status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        monkeypatch.delenv("CSRF_PROTECTION", raising=False)
+
+
+def test_csrf_cookie_is_secure_behind_https_proxy(tmp_path, monkeypatch):
+    monkeypatch.delenv("CSRF_PROTECTION", raising=False)
+    server, thread, base = _start_server(tmp_path)
+    try:
+        req = Request(
+            base + "/api/csrf-token",
+            headers={"X-Forwarded-Proto": "https"},
+        )
+        with urlopen(req, timeout=10) as response:
+            cookie = response.headers.get("Set-Cookie", "")
+        assert "Secure" in cookie
     finally:
         server.shutdown()
         server.server_close()

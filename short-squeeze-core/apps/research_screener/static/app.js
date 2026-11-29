@@ -1329,14 +1329,48 @@ async function doExport() {
   }
 }
 
+function activeAppFilterSummary() {
+  const map = {
+    detection: "filter-detection",
+    market_mode: "filter-market-mode",
+    freshness: "filter-freshness",
+    profile: "filter-profile",
+    min_price: "filter-min-price",
+    max_price: "filter-max-price",
+    min_change: "filter-min-change",
+    min_relvol: "filter-min-relvol",
+    min_pass: "filter-min-pass",
+    max_unknown: "filter-max-unknown",
+    min_coverage: "filter-min-coverage",
+  };
+  const parts = [];
+  Object.entries(map).forEach(([name, id]) => {
+    const node = el(id);
+    if (node && node.value) parts.push(`${name}=${node.value}`);
+  });
+  const symbol = el("filter-symbol");
+  if (symbol && symbol.value.trim()) parts.push(`symbol=${symbol.value.trim()}`);
+  return parts.length ? parts.join(" | ") : "none";
+}
+
 function doExportCsv() {
   if (!state.rows.length) {
     setStatus("No rows to export.", true);
     return;
   }
+  const sort = el("sort-key").value || "default";
+  const direction = sort === "default" ? "" : (el("sort-desc").checked ? " desc" : " asc");
+  const meta = [
+    `# exported_at=${new Date().toISOString()}`,
+    `# mode=${state.mode}`,
+    `# rows=${state.rows.length}`,
+    `# sort=${sort}${direction}`,
+    `# filters=${activeAppFilterSummary()}`,
+  ];
+  const lines = meta.map(csvEscape).concat([researchRowsToCsv(state.rows)]);
   const stem = `research-screener-${state.mode.toLowerCase()}-${exportTimestamp()}`;
-  downloadBlob(stem + ".csv", researchRowsToCsv(state.rows), "text/csv;charset=utf-8");
-  setStatus(`Downloaded CSV (${state.rows.length} row(s).`);
+  downloadBlob(stem + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
+  setStatus(`Downloaded filtered CSV (${state.rows.length} row(s).`);
 }
 
 /* ---------------------------------------------------------------------- wire */

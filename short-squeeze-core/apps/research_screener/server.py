@@ -39,8 +39,8 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 CSRF_TOKEN_COOKIE = "squeeze_csrf"
 CSRF_TOKEN_HEADER = "X-CSRF-Token"
 
-# Opt-in security gates. Defaults keep the current public Railway URL usable
-# without new secrets; enable explicitly in hardened deployments.
+# Security gates. CLOUD_PROVIDER_MODE enables CSRF by default; an explicit
+# CSRF_PROTECTION=0 is the only opt-out. LOCK_SENSITIVE_API remains opt-in.
 # CSRF_PROTECTION=1  → enforce CSRF on state-changing methods
 # LOCK_SENSITIVE_API=1 → reject unauthenticated log/export/admin routes
 SENSITIVE_API_PREFIXES = (
@@ -158,10 +158,16 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     def _env_flag(name: str) -> bool:
         return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
-    @classmethod
-    def _csrf_protection_enabled(cls) -> bool:
-        """CSRF is opt-in via CSRF_PROTECTION (default off keeps Railway usable)."""
-        return cls._env_flag("CSRF_PROTECTION")
+    def _csrf_protection_enabled(self) -> bool:
+        """Cloud provider mode defaults on; an explicit value is authoritative."""
+        raw = os.environ.get("CSRF_PROTECTION")
+        if raw is not None and raw.strip():
+            return self._env_flag("CSRF_PROTECTION")
+        return self._deployment_mode_str() == "CLOUD_PROVIDER_MODE"
+
+    def _is_secure_request(self) -> bool:
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0]
+        return proto.strip().lower() == "https"
 
     @classmethod
     def _sensitive_api_locked(cls) -> bool:
@@ -373,14 +379,18 @@ class ScreenerHandler(BaseHTTPRequestHandler):
             self._json(self._provider_capabilities(self._deployment_mode_str()))
         elif route == "/api/csrf-token":
             token = self.csrf_token()
+            protection = self._csrf_protection_enabled()
             body = json.dumps({
                 "csrf_token": token,
                 "header": CSRF_TOKEN_HEADER,
                 "cookie": CSRF_TOKEN_COOKIE,
-                "csrf_protection": self._csrf_protection_enabled(),
+                "csrf_protection": protection,
                 "note": (
-                    "CSRF enforcement is off by default. Set CSRF_PROTECTION=1 to "
-                    "require this token on state-changing requests."
+                    "CSRF enforcement is on by default in CLOUD_PROVIDER_MODE. "
+                    "Set CSRF_PROTECTION=0 only for a deliberate opt-out."
+                    if protection else
+                    "CSRF enforcement is off in this mode. Set CSRF_PROTECTION=1 "
+                    "to require this token on state-changing requests."
                 ),
             }).encode("utf-8")
             self.send_response(200)
@@ -391,10 +401,12 @@ class ScreenerHandler(BaseHTTPRequestHandler):
             self.send_header("X-Frame-Options", "DENY")
             self._security_headers()
             self.send_header("X-Request-ID", self._request_id())
-            self.send_header(
-                "Set-Cookie",
-                f"{CSRF_TOKEN_COOKIE}={token}; Path=/; SameSite=Strict; HttpOnly",
+            cookie = (
+                f"{CSRF_TOKEN_COOKIE}={token}; Path=/; SameSite=Strict; HttpOnly"
             )
+            if self._is_secure_request():
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(body)
         elif route == "/api/coverage":

@@ -26,7 +26,7 @@ Default local base URL: `http://127.0.0.1:8787`.
 | GET | `/api/readiness` | Demo readiness payload |
 | GET | `/api/v1/integration/manifest` | Machine-readable integration contract |
 | GET | `/api/meta` | Application metadata (title, disclaimer, sort keys, modes) |
-| GET | `/api/csrf-token` | Issues CSRF cookie/token for opt-in hardening |
+| GET | `/api/csrf-token` | Issues CSRF cookie/token; cloud mode requires it by default |
 
 ## Research and screener data
 
@@ -48,7 +48,7 @@ Default local base URL: `http://127.0.0.1:8787`.
 
 ## Mutations and live control
 
-When `CSRF_PROTECTION=1`, these require a valid CSRF cookie + `X-CSRF-Token` header.
+In cloud mode these require a valid CSRF cookie + `X-CSRF-Token` header by default (set `CSRF_PROTECTION=0` only for a deliberate opt-out).
 When `LOCK_SENSITIVE_API=1` in cloud mode, export/logs/collectors also require that
 pair. See [SECURITY.md](SECURITY.md).
 

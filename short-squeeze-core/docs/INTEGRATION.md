@@ -33,7 +33,7 @@ explicitly with `*_ENABLED=false`.
 Integrators receive source and safe demonstration data, not existing provider
 credentials, private raw evidence, account data, or Git history.
 
-Optional hardening (`CSRF_PROTECTION`, `LOCK_SENSITIVE_API`) defaults off. See
+`CSRF_PROTECTION` defaults on in cloud provider mode (set `0` to opt out); `LOCK_SENSITIVE_API` defaults off. See
 [SECURITY.md](SECURITY.md) before enabling on a shared URL.
 
 ## Further reading

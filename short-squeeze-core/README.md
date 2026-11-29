@@ -12,7 +12,7 @@ brokerage accounts, recommend trades, or claim predictive validation.
 Documentation map: [docs/README.md](docs/README.md)  
 First run: [docs/getting-started.md](docs/getting-started.md)
 
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/github/AdamEddahmouni/short-squeeze-screener-internship)
+**No hosted demo is advertised.** Run locally; deployment is an operator-only path.
 
 ## Capabilities
 
@@ -24,7 +24,7 @@ First run: [docs/getting-started.md](docs/getting-started.md)
 - Stable API version `1.0.0` and schema `batch14.integration.v1`
 - Deterministic frozen dataset (13 candidates) and provider-independent launch
 - Allowlisted, privacy-audited handoff release builder
-- Opt-in API hardening (`CSRF_PROTECTION`, `LOCK_SENSITIVE_API`; default off)
+- API hardening (`CSRF_PROTECTION` defaults on in cloud mode; `LOCK_SENSITIVE_API` is opt-in)
 
 ## Quick start (frozen demo)
 
@@ -167,7 +167,7 @@ Start with [HANDOFF_README](HANDOFF_README.md), then
 ## Security and limitations
 
 Secrets are replaceable environment values and are never required for frozen mode.
-Optional locks: `CSRF_PROTECTION`, `LOCK_SENSITIVE_API` (default off). Review
+API hardening: `CSRF_PROTECTION` defaults on in cloud mode (`0` is the explicit opt-out); `LOCK_SENSITIVE_API` is opt-in. Review
 [Security](docs/SECURITY.md) and [Limitations](docs/LIMITATIONS.md).
 
 ## License

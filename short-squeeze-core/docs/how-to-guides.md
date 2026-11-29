@@ -113,23 +113,26 @@ Disabled providers report `DISABLED`. Missing credentials report `NOT_CONFIGURED
 
 See [COLLECTORS.md](COLLECTORS.md). Master switch: `COLLECTORS_ENABLED`. For CI or locked-down demos, set `COLLECTORS_ENABLED=false`. Inspect `GET /api/collectors/status`.
 
-## Enable optional security locks
+## Configure security locks
 
-Default is **off** so a public Railway URL remains usable without CSRF headers.
+`CSRF_PROTECTION` defaults **on** in `CLOUD_PROVIDER_MODE`; set it to `0` only
+for a deliberate opt-out. Local mode defaults off. `LOCK_SENSITIVE_API` remains
+opt-in.
 
-| Variable | Effect when `1` / `true` |
+| Variable | Effect when enabled |
 |---|---|
 | `CSRF_PROTECTION` | State-changing requests require `X-CSRF-Token` matching cookie `squeeze_csrf` from `GET /api/csrf-token` |
 | `LOCK_SENSITIVE_API` | In cloud mode, `/api/export`, `/api/logs/*`, and `/api/collectors/*` require a valid CSRF cookie/header pair; `LOCAL_FULL` stays open |
 
 If a CSRF cookie is already present, mutating requests validate it even when
-`CSRF_PROTECTION` is off (soft-gate for local UI adoption).
+`CSRF_PROTECTION` is off (soft-gate for local UI adoption). In cloud mode the
+browser client fetches `/api/csrf-token` and attaches the header automatically.
 
 Checklist:
 
 1. Set flags in the deployment secret store.
 2. Redeploy / restart.
-3. Clients: `GET /api/csrf-token`, then send cookie + `X-CSRF-Token` on mutating calls.
+3. Clients: `GET /api/csrf-token`, then send cookie + `X-CSRF-Token` on mutating calls. Cloud mode requires this by default.
 4. Confirm unauthenticated mutating calls receive `403` when locks are on.
 
 Details: [SECURITY.md](SECURITY.md).

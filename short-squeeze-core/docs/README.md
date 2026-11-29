@@ -42,7 +42,7 @@ brokerage accounts, recommend trades, or claim predictive validation.
 | [PROVIDERS.md](PROVIDERS.md) | Provider capabilities and admissibility |
 | [METHODOLOGIES.md](METHODOLOGIES.md) | Scoring dimensions, thresholds, labels |
 | [TESTING.md](TESTING.md) | Offline test commands |
-| [SECURITY.md](SECURITY.md) | Credential boundary and opt-in API locks |
+| [SECURITY.md](SECURITY.md) | Credential boundary and API locks |
 | [CLI and Make](CLI.md) | Entrypoints and Makefile targets |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [../.env.example](../.env.example) | Environment template (placeholders only) |

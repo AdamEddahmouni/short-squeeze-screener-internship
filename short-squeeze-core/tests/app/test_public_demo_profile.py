@@ -15,11 +15,15 @@ from urllib.request import Request, urlopen
 import pytest
 
 from apps.research_screener.deployment import DeploymentMode
-from apps.research_screener.server import build_server, find_free_port
+from apps.research_screener.server import ScreenerHandler, build_server, find_free_port
 
 
 @pytest.fixture
 def public_demo_server(tmp_path):
+    # The handler's rate map is process-wide; earlier tests must not consume
+    # this public demo's stricter request budget.
+    with ScreenerHandler._rate_lock:
+        ScreenerHandler._rate_map.clear()
     server = build_server(
         find_free_port(9160),
         export_dir=tmp_path,

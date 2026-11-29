@@ -34,7 +34,9 @@ permissions:
 
 env:
   RAILWAY_GITHUB_STATUS_CONTEXT: short-squeeze-screener - short-squeeze-screener
-  DEPLOY_URL: https://short-squeeze-screener-production.up.railway.app
+  # Set this repository variable to the verified HTTPS origin. The workflow
+  # fails before uploading when it is absent; no demo URL is advertised.
+  DEPLOY_URL: ${{ vars.DEPLOY_URL }}
 
 jobs:
   # Production is gated on the same checks that protect main. Reusable
@@ -52,6 +54,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Validate deployment URL
+        env:
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_URL:-}" ]; then
+            echo "::error::Set the repository variable DEPLOY_URL to the deployed HTTPS origin. No public URL is advertised by this repository."
+            exit 1
+          fi
+          case "$DEPLOY_URL" in
+            https://*) ;;
+            *) echo "::error::DEPLOY_URL must start with https://"; exit 1 ;;
+          esac
 
       - name: Sync source into .railway-deploy/
         run: |
@@ -120,16 +136,6 @@ jobs:
                 echo "   URL: $DEPLOY_URL"
                 echo "::notice title=Railway Deploy::$DEPLOY_URL"
 
-                for ctx in "Deploy to Railway" "${RAILWAY_GITHUB_STATUS_CONTEXT}"; do
-                  gh api "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
-                    -f state=success \
-                    -f target_url="$DEPLOY_URL" \
-                    -f description="Deployed to Railway" \
-                    -f context="$ctx" \
-                    --silent || echo "Commit status update skipped ($ctx)"
-                done
-                echo "Commit statuses updated -> $DEPLOY_URL"
-
                 echo ""
                 echo "--- Health check ---"
                 HEALTH_OK=""
@@ -151,6 +157,26 @@ jobs:
                   echo "::endgroup::"
                   exit 1
                 fi
+
+                echo ""
+                echo "--- Integration acceptance ---"
+                if ! python tools/integration_acceptance.py --url "$DEPLOY_URL" --json; then
+                  echo "::error::Post-deploy integration acceptance failed"
+                  echo "::endgroup::"
+                  exit 1
+                fi
+
+                # A commit is marked deployed/healthy only after the live
+                # health and acceptance checks above succeed.
+                for ctx in "Deploy to Railway" "${RAILWAY_GITHUB_STATUS_CONTEXT}"; do
+                  gh api "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
+                    -f state=success \
+                    -f target_url="$DEPLOY_URL" \
+                    -f description="Deployed to Railway" \
+                    -f context="$ctx" \
+                    --silent || echo "Commit status update skipped ($ctx)"
+                done
+                echo "Commit statuses updated -> $DEPLOY_URL"
 
                 echo "::endgroup::"
                 exit 0

@@ -39,8 +39,36 @@ function pressureColor(v) {
 const el = (id) => document.getElementById(id);
 const text = (node, value) => { node.textContent = value; return node; };
 
+let csrfToken = null;
+let csrfPending = null;
+
+async function ensureCsrfToken() {
+  if (csrfToken) return csrfToken;
+  if (!csrfPending) {
+    csrfPending = fetch("/api/csrf-token", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        csrfToken = payload && payload.csrf_token ? payload.csrf_token : null;
+        return csrfToken;
+      })
+      .catch(() => null)
+      .finally(() => { csrfPending = null; });
+  }
+  return csrfPending;
+}
+
 async function getJSON(url, options) {
-  const response = await fetch(url, options);
+  const method = String((options && options.method) || "GET").toUpperCase();
+  let requestOptions = options || {};
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const token = await ensureCsrfToken();
+    if (token) {
+      const headers = new Headers(requestOptions.headers || {});
+      headers.set("X-CSRF-Token", token);
+      requestOptions = Object.assign({}, requestOptions, { headers });
+    }
+  }
+  const response = await fetch(url, requestOptions);
   const payload = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
   if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
   return payload;
