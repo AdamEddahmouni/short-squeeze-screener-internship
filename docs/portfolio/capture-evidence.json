@@ -1,0 +1,84 @@
+{
+  "captured_at": "2026-11-29",
+  "application": "short-squeeze-research-screener",
+  "version": "0.16.0",
+  "deployment_mode": "FROZEN_DEMO",
+  "guided_demo": true,
+  "data_classification": "SYNTHETIC_FICTIONAL",
+  "symbols": ["DEMO1", "DEMO2", "DEMO3", "DEMO4", "DEMO5", "DEMO6", "DEMO7", "DEMO8"],
+  "command": "GUIDED_DEMO=1 HOST=0.0.0.0 SQUEEZE_APP_MODE=FROZEN_DEMO python -m apps.research_screener --mode FROZEN_DEMO --guided-demo --no-browser --port 3000",
+  "origin": "http://127.0.0.1:3000",
+  "browser": "Chromium via Freebuff cloud browser",
+  "viewport_css_px": {
+    "scanner": "1430x1010 pixels; full-page capture at a 1440 CSS-px viewport (the scrollbar reduces the captured width to 1430)",
+    "methodology_comparison": "1382x966 pixels; element capture of #comparison-panel at a 1440 CSS-px viewport",
+    "candidate_detail": "1440x900 pixels; viewport capture at 1440 CSS-px",
+    "field_provenance": "1382x1440 pixels; top crop of #detail-panel from snapshot through short-pressure evidence at a 1440 CSS-px viewport",
+    "research_summary": "1382x1118 pixels; element capture of #research-summary-panel at a 1440 CSS-px viewport"
+  },
+  "captures": [
+    {
+      "file": "assets/guided-scanner.png",
+      "route": "/",
+      "shows": "8 synthetic candidates with PRIME, SUBPRIME, WATCH, NOT_QUALIFIED and UNEVALUABLE classifications; the classification column pinned at the right edge; synthetic banner; synthetic provider label"
+    },
+    {
+      "file": "assets/guided-methodology-comparison.png",
+      "route": "/advanced (Methodology Comparison)",
+      "shows": "6 plotted and 2 unplotted candidates, the pressure/ignition landscape, the comparison table (scrollable; first five columns visible), UNEVALUABLE rows preserved, and the panel's experimental-research disclaimer"
+    },
+    {
+      "file": "assets/guided-candidate-detail.png",
+      "route": "/ (DEMO1 detail drawer)",
+      "shows": "candidate header, short pressure, ignition, headlines and sentiment; the full synthetic notice inside the drawer"
+    },
+    {
+      "file": "assets/guided-field-provenance.png",
+      "route": "/advanced (DEMO1 symbol detail)",
+      "shows": "per-field provider, event time, receipt time, freshness, evidence ID, readiness and admissibility; the detail panel's guided-demo banner at the top"
+    },
+    {
+      "file": "assets/guided-research-summary.png",
+      "route": "/advanced (Research Summary)",
+      "shows": "real frozen research totals and the synthetic current panel, explicitly separated; the panel-level Panel 2 synthetic-demo notice"
+    }
+  ],
+  "walkthrough": {
+    "file": "assets/guided-demo-walkthrough.gif",
+    "width_px": 992,
+    "height_px": 808,
+    "frame_delay_ms": 2000,
+    "frame_count": 6,
+    "capture_session": "single Playwright session against the running guided demo",
+    "page_zoom": 1.0,
+    "scanner_cropped_at_last_table_row": true,
+    "banner_handling": "The app's synthetic banner was pinned for the three scrolled comparison and summary-top frames. The final summary frame starts below the banner and carries the panel-level Panel 2 synthetic-demo notice instead, so the two banners never overlap.",
+    "overlays_added": false,
+    "content_edited": false,
+    "frames": [
+      {"route": "/", "shows": "Scanner with 8 synthetic candidates, all five classifications, the pinned right classification column, and the synthetic banner"},
+      {"route": "/ (DEMO1)", "shows": "Candidate detail drawer from the synthetic banner and header through short pressure, ignition, and news"},
+      {"route": "/advanced (Methodology Comparison)", "shows": "Synthetic banner, comparison heading, disclaimer, controls, pressure/ignition plot, and the top of the table"},
+      {"route": "/advanced (Methodology Comparison)", "shows": "Synthetic banner, plot bottom, plotted/unplotted counts, and all eight comparison rows with UNEVALUABLE preserved; the table scrolls horizontally for the remaining columns"},
+      {"route": "/advanced (Research Summary)", "shows": "Synthetic banner, Panel 1 frozen totals, the panel-separation note, and the start of Panel 2"},
+      {"route": "/advanced (Research Summary)", "shows": "Panel 2 current operational state and the audit notes, with the panel-level Panel 2 synthetic-demo notice at the top"}
+    ]
+  },
+  "invariants": {
+    "live_provider_contacted": false,
+    "brokerage_account_accessed": false,
+    "order_or_execution_surface_used": false,
+    "frozen_research_modified": false,
+    "synthetic_rows_in_frozen_fixture": false,
+    "predictive_validation_claimed": false,
+    "synthetic_or_experimental_notice_present_in_every_static_capture": true,
+    "walkthrough_frames_carry_synthetic_or_experimental_notice": true
+  },
+  "notes": [
+    "All prices, headlines, filings, borrow observations and sentiment labels are invented.",
+    "The 25-rule evaluator, methodology projections, session, API and browser views are the production code paths.",
+    "The frozen research panel contains real historical research artifacts and is never combined with the synthetic current panel.",
+    "Static captures use a 1440 CSS-px viewport at 1:1 scale with no page zoom; the walkthrough is 992 CSS px at 1:1 scale.",
+    "The scanner capture shows the page-level GUIDED SYNTHETIC DEMO banner; the drawer and provenance captures show the detail panel's GUIDED SYNTHETIC DEMO notice. The comparison capture shows the panel's EXPERIMENTAL RESEARCH CLASSIFICATION disclaimer; the summary capture shows the panel-level Panel 2 GUIDED SYNTHETIC DEMO notice."
+  ]
+}

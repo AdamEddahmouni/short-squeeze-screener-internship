@@ -8,6 +8,13 @@ from __future__ import annotations
 import threading
 from decimal import Decimal
 
+import pytest
+
+pytest.importorskip(
+    "ibapi",
+    reason="The synthetic IBKR callback tests need the optional ibapi package.",
+)
+
 from ibapi.common import BarData
 from ibapi.contract import Contract, ContractDetails
 

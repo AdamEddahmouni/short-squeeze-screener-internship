@@ -10,6 +10,7 @@ const state = {
   sortKey: null,
   sortDesc: false,
   mode: "FROZEN",
+  demoNotice: null,
   triageFilter: "",
   blockerFilter: null,
   blockerOpen: false,
@@ -432,6 +433,12 @@ function cellContent(row, col) {
     strong.textContent = row.symbol;
     symWrap.appendChild(strong);
     td.appendChild(symWrap);
+    var inlineCls = document.createElement("span");
+    inlineCls.className = "cls-inline";
+    inlineCls.setAttribute("aria-hidden", "true");
+    inlineCls.style.color = classificationColor(rowCls);
+    inlineCls.textContent = compactClassificationLabel(rowCls);
+    td.appendChild(inlineCls);
     return td;
   }
 
@@ -660,14 +667,19 @@ function renderHead() {
   SCANNER_COLUMNS.forEach(function (col) {
     var th = document.createElement("th");
     th.textContent = col.label;
+    th.scope = "col";
     if (col.headerHint) th.title = col.headerHint;
     if (col.sortable) {
       th.classList.add("sortable");
       th.setAttribute("data-key", col.key);
+      th.tabIndex = 0;
       if (state.sortKey === col.key) {
         th.classList.add(state.sortDesc ? "sorted-desc" : "sorted-asc");
+        th.setAttribute("aria-sort", state.sortDesc ? "descending" : "ascending");
+      } else {
+        th.setAttribute("aria-sort", "none");
       }
-      th.addEventListener("click", function () {
+      var activateSort = function () {
         if (state.sortKey === col.key) {
           state.sortDesc = !state.sortDesc;
         } else {
@@ -676,6 +688,15 @@ function renderHead() {
         }
         renderHead();
         renderRows(state.filteredRows);
+        var refreshed = document.querySelector('#scanner-head th[data-key="' + col.key + '"]');
+        if (refreshed) refreshed.focus();
+      };
+      th.addEventListener("click", activateSort);
+      th.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activateSort();
+        }
       });
     }
     if (col.primary) th.classList.add("primary");
@@ -703,16 +724,32 @@ function sortRows(rows) {
 
 function defaultSort(rows) {
   var order = { PRIME: 0, SUBPRIME: 1, WATCH: 2, CONFLICTED: 3, NOT_QUALIFIED: 4, UNEVALUABLE: 5 };
+  function rank(value) {
+    return Object.prototype.hasOwnProperty.call(order, value) ? order[value] : 9;
+  }
   return rows.slice().sort(function (a, b) {
     var aCls = classification(a);
     var bCls = classification(b);
-    return (order[aCls] || 9) - (order[bCls] || 9)
+    return rank(aCls) - rank(bCls)
       || ((b.pressure || 0) + (b.ignition || 0)) - ((a.pressure || 0) + (a.ignition || 0));
   });
 }
 
 function classificationColor(cls) {
   return CLASS_COLORS[cls] || CLASS_COLORS.UNEVALUABLE;
+}
+
+function compactClassificationLabel(cls) {
+  var labels = {
+    PRIME: "PRIME",
+    SUBPRIME: "SUBPRIME",
+    WATCH: "WATCH",
+    NOT_QUALIFIED: "NOT QUAL.",
+    UNEVALUABLE: "UNEVALUABLE",
+    CONFLICTED: "CONFLICTED",
+    REFERENCE_DEFINITION_INCOMPLETE: "REF INCOMPL."
+  };
+  return labels[cls] || "UNEVALUABLE";
 }
 
 function setClassificationFilter(cls) {
@@ -745,9 +782,18 @@ function renderRows(rows) {
 
     var tr = document.createElement("tr");
     tr.className = "clickable cls-" + cls;
+    tr.setAttribute("data-symbol", row.symbol);
     if (hasEvaluableRules(row)) tr.classList.add("rule-evaluable");
     if (state.selected === row.symbol) tr.classList.add("selected");
+    tr.tabIndex = 0;
+    tr.setAttribute("aria-haspopup", "dialog");
     tr.addEventListener("click", function () { selectSymbol(row.symbol); });
+    tr.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectSymbol(row.symbol);
+      }
+    });
     SCANNER_COLUMNS.forEach(function (col) {
       tr.appendChild(cellContent(row, col));
     });
@@ -786,6 +832,7 @@ function renderClassificationLegend() {
     badge.title = "Click to filter table to " + cls.replace(/_/g, " ") + " (" + n + ")";
     badge.setAttribute("role", "button");
     badge.tabIndex = 0;
+    badge.setAttribute("aria-pressed", activeFilter === cls ? "true" : "false");
     badge.addEventListener("click", function () {
       var select = el("filter-classification");
       var current = select ? select.value : "";
@@ -819,7 +866,9 @@ function renderReadiness(rows) {
   var candidateCount = readiness
     ? Number(readiness.candidate_count || rows.length)
     : rows.length;
-  var modeLabel = state.mode === "CURRENT" ? "Live" : "Frozen";
+  var modeLabel = state.mode === "CURRENT"
+    ? (state.demoNotice ? "Demo" : "Live")
+    : "Frozen";
   var headline = modeLabel + " \u00b7 " + ruleEvaluable + "/" + candidateCount + " evaluable";
   pill.textContent = headline;
   var tone = ruleEvaluable > 0 ? (transport.live || state.mode !== "CURRENT" ? "ok" : "warn") : "bad";
@@ -852,13 +901,20 @@ function buildUnevaluableDiagnostics(rows) {
 function renderBanner(mode) {
   var banners = el("banners");
   banners.textContent = "";
+  if (state.demoNotice && mode === "CURRENT") {
+    var demo = document.createElement("div");
+    demo.className = "banner warn";
+    demo.textContent = state.demoNotice;
+    banners.appendChild(demo);
+  }
   if (mode === "FROZEN") {
     var b = document.createElement("div");
     b.className = "banner warn";
-    b.textContent = "FROZEN \u2014 pre-computed research; live discovery unavailable on this deployment.";
+    b.textContent = state.demoNotice
+      ? "FROZEN \u2014 real historical research cases. The guided synthetic rows exist only on the Current screen."
+      : "FROZEN \u2014 pre-computed research; live discovery unavailable on this deployment.";
     banners.appendChild(b);
   }
-  // In live mode (or empty string), no banner — clean interface for Railway
 }
 
 function renderTriageFilters(rows) {
@@ -881,6 +937,7 @@ function renderTriageFilters(rows) {
     btn.className = "triage-btn" + tone + (state.triageFilter === def.id ? " active" : "");
     btn.type = "button";
     btn.setAttribute("data-triage", def.id);
+    btn.setAttribute("aria-pressed", state.triageFilter === def.id ? "true" : "false");
     btn.textContent = def.label + " (" + def.count + ")";
     wrap.appendChild(btn);
   });
@@ -1036,12 +1093,20 @@ function applyFilters(rows) {
 
 /* ------------------------------------------------------------------ detail drawer */
 
+var lastDetailFocus = null;
+var lastDetailSymbol = null;
+
 function openDetail(symbol) {
   var overlay = el("detail-overlay");
+  lastDetailFocus = document.activeElement;
+  lastDetailSymbol = symbol;
   overlay.hidden = false;
   overlay.style.display = "flex";
+  document.body.classList.add("drawer-open");
   el("drawer-title").textContent = "Loading " + symbol + "...";
   el("drawer-body").textContent = "";
+  var closeBtn = el("btn-close-detail");
+  if (closeBtn) closeBtn.focus();
   buildDetail(symbol);
 }
 
@@ -1051,8 +1116,20 @@ function closeDetail() {
     overlay.hidden = true;
     overlay.style.display = "none";
   }
+  document.body.classList.remove("drawer-open");
+  var restoreSymbol = lastDetailSymbol;
+  var restoreFocus = lastDetailFocus;
   state.selected = null;
   renderRows(state.filteredRows || []);
+  if (restoreSymbol) {
+    var row = document.querySelector('#scanner-body tr[data-symbol="' + restoreSymbol + '"]');
+    if (row) row.focus();
+  }
+  if (document.activeElement === document.body && restoreFocus && restoreFocus.isConnected) {
+    restoreFocus.focus();
+  }
+  lastDetailFocus = null;
+  lastDetailSymbol = null;
 }
 
 function selectSymbol(symbol) {
@@ -1120,6 +1197,14 @@ async function buildDetail(symbol) {
   title.textContent = id.symbol;
   if (id.contract && id.contract.long_name) {
     title.textContent += " \u2014 " + id.contract.long_name;
+  }
+
+  if (state.demoNotice) {
+    var demoNotice = document.createElement("div");
+    demoNotice.className = "banner warn";
+    demoNotice.style.margin = "10px 16px";
+    demoNotice.textContent = state.demoNotice;
+    body.appendChild(demoNotice);
   }
 
   body.appendChild(detailSection("HEADER"));
@@ -1256,6 +1341,22 @@ function startAutoRefresh() {
   el("auto-refresh").checked = true;
 }
 
+async function loadMeta() {
+  try {
+    var meta = await getJSON("/api/meta");
+    state.demoNotice = meta.demo_notice || null;
+    if (state.demoNotice) {
+      var liveBtn = el("btn-mode-live");
+      if (liveBtn) {
+        liveBtn.textContent = "Demo";
+        liveBtn.title = "Guided synthetic demo: eight fictional tickers; not market data.";
+      }
+    }
+  } catch (e) {
+    // Meta is presentation context only; never block the scanner on it.
+  }
+}
+
 async function loadScanner() {
   setStatus("Loading scanner...");
   var pct = Date.now();
@@ -1309,10 +1410,13 @@ async function loadScanner() {
     renderHead();
     renderRows(state.filteredRows);
     updateModeUI("CURRENT");
-    renderBanner("");
+    renderBanner("CURRENT");
     startNewsFeed();
     resetRefreshTimer();
-    setStatus(state.rows.length + " candidates [LIVE] \u00b7 " + (Date.now() - pct) + "ms");
+    setStatus(
+      state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
+      + (Date.now() - pct) + "ms"
+    );
     startAutoRefresh();
     el("auto-refresh").checked = true;
   } else {
@@ -1368,7 +1472,10 @@ async function loadLiveScanner() {
         renderBanner("CURRENT");
         startNewsFeed();
         resetRefreshTimer();
-        setStatus(state.rows.length + " candidates [LIVE] \u00b7 " + (Date.now() - pct) + "ms");
+        setStatus(
+          state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
+          + (Date.now() - pct) + "ms"
+        );
         startAutoRefresh();
         return;
       }
@@ -1406,8 +1513,14 @@ async function loadFrozenScanner() {
 function updateModeUI(mode) {
   var frozenBtn = el("btn-mode-frozen");
   var liveBtn = el("btn-mode-live");
-  if (frozenBtn) frozenBtn.classList.toggle("active", mode === "FROZEN");
-  if (liveBtn) liveBtn.classList.toggle("active", mode === "CURRENT");
+  if (frozenBtn) {
+    frozenBtn.classList.toggle("active", mode === "FROZEN");
+    frozenBtn.setAttribute("aria-pressed", mode === "FROZEN" ? "true" : "false");
+  }
+  if (liveBtn) {
+    liveBtn.classList.toggle("active", mode === "CURRENT");
+    liveBtn.setAttribute("aria-pressed", mode === "CURRENT" ? "true" : "false");
+  }
 }
 
 function switchMode(mode) {
@@ -1462,9 +1575,10 @@ function renderRefreshClock() {
       var disc = cadence.discovery;
       var cap = disc.target_screen_cap || disc.current_screen_cap;
       if (cap) bits.push((disc.candidate_count || 0) + "/" + cap + " screen");
-      if (disc.estimated_full_sweep_minutes) {
+      if (disc.estimated_full_sweep_minutes && !state.demoNotice) {
         bits.push("~ " + disc.estimated_full_sweep_minutes + "m IBKR sweep");
       }
+      if (state.demoNotice) bits.push("synthetic cohort");
     }
   }
   var line = bits.join(" \u00b7 ");
@@ -1505,6 +1619,15 @@ function renderProviderBar(caps) {
   var bar = el("provider-bar");
   if (!bar) return;
   bar.textContent = "";
+  if (state.demoNotice) {
+    var demoBtn = document.createElement("button");
+    demoBtn.type = "button";
+    demoBtn.className = "providers-btn";
+    demoBtn.textContent = "Synthetic providers";
+    demoBtn.title = "Guided demo: deterministic synthetic market, news, borrow and SEC data. No live provider is contacted.";
+    bar.appendChild(demoBtn);
+    return;
+  }
 
   var providers = caps.providers || {};
   var entries = ["IBKR", "Finviz Elite", "NewsAPI", "Finnhub", "SEC_EDGAR", "Finnhub News"];
@@ -1521,6 +1644,8 @@ function renderProviderBar(caps) {
   btn.type = "button";
   btn.id = "providers-toggle";
   btn.className = "providers-btn";
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "providers-popover");
   if (!degraded.length) {
     btn.textContent = "Providers OK";
     btn.title = "All configured providers connected";
@@ -1559,12 +1684,15 @@ function renderProviderBar(caps) {
   btn.addEventListener("click", function (e) {
     e.stopPropagation();
     pop.hidden = !pop.hidden;
+    btn.setAttribute("aria-expanded", pop.hidden ? "false" : "true");
   });
   if (!state.providerPopoverBound) {
     state.providerPopoverBound = true;
     document.addEventListener("click", function () {
       var p = el("providers-popover");
+      var t = el("providers-toggle");
       if (p) p.hidden = true;
+      if (t) t.setAttribute("aria-expanded", "false");
     });
   }
 }
@@ -1650,7 +1778,16 @@ function renderNewsFeed(headlines) {
     row.className = "news-feed-item";
     if (item.url) {
       row.style.cursor = "pointer";
+      row.tabIndex = 0;
+      row.setAttribute("role", "link");
+      row.title = "Open headline in a new tab";
       row.addEventListener("click", function () { window.open(item.url, "_blank"); });
+      row.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          window.open(item.url, "_blank");
+        }
+      });
     }
 
     // Symbol badge
@@ -1672,6 +1809,13 @@ function renderNewsFeed(headlines) {
       : item.headline;
     if (item.headline.length > 110) headlineSpan.title = item.headline;
     row.appendChild(headlineSpan);
+    if (item.url) {
+      var external = document.createElement("span");
+      external.className = "nf-external";
+      external.setAttribute("aria-hidden", "true");
+      external.textContent = "\u2197";
+      row.appendChild(external);
+    }
 
     // Time and source line
     var meta = document.createElement("span");
@@ -1734,8 +1878,10 @@ function setupNewsFeedToggles() {
     // Update active state
     toggles.querySelectorAll(".nf-pill").forEach(function (p) {
       p.classList.remove("active");
+      p.setAttribute("aria-pressed", "false");
     });
     pill.classList.add("active");
+    pill.setAttribute("aria-pressed", "true");
 
     // Update filter and refresh
     newsFeedFilter = pill.getAttribute("data-nf-filter") || "";
@@ -1758,9 +1904,15 @@ function applyNewsPanelMode(mode) {
   var menu = el("news-panel-menu");
   if (menu) {
     menu.querySelectorAll("[data-news-panel]").forEach(function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-news-panel") === state.newsPanelMode);
+      var selected = btn.getAttribute("data-news-panel") === state.newsPanelMode;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-pressed", selected ? "true" : "false");
     });
   }
+  var menuBtn = el("news-panel-menu-btn");
+  if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+  var showBtn = el("btn-show-news-panel");
+  if (showBtn) showBtn.hidden = state.newsPanelMode !== "collapsed";
 }
 
 function setupNewsPanelControls() {
@@ -1772,18 +1924,37 @@ function setupNewsPanelControls() {
     menuBtn.addEventListener("click", function (e) {
       e.stopPropagation();
       menu.hidden = !menu.hidden;
+      menuBtn.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
     });
     document.addEventListener("click", function () {
       if (menu) menu.hidden = true;
+      menuBtn.setAttribute("aria-expanded", "false");
     });
-    menu.addEventListener("click", function (e) { e.stopPropagation(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || menu.hidden) return;
+      menu.hidden = true;
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.focus();
+    });
   }
   controls.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-news-panel]");
     if (!btn) return;
     e.preventDefault();
-    applyNewsPanelMode(btn.getAttribute("data-news-panel") || "compact");
+    var mode = btn.getAttribute("data-news-panel") || "compact";
+    applyNewsPanelMode(mode);
     if (menu) menu.hidden = true;
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+    if (mode === "collapsed") {
+      var showBtn = el("btn-show-news-panel");
+      if (showBtn) {
+        // A pointer hide should not scroll the page to the restore control.
+        if (e.detail > 0) showBtn.focus({ preventScroll: true });
+        else showBtn.focus();
+      }
+    } else if (menuBtn) {
+      menuBtn.focus();
+    }
   });
   applyNewsPanelMode(state.newsPanelMode);
 }
@@ -1845,7 +2016,9 @@ function exportCsvDownload() {
     var rec = scannerCsvRecord(row);
     lines.push(cols.map(function (c) { return csvEscape(rec[c]); }).join(","));
   });
-  var stem = "scanner-" + (state.mode === "CURRENT" ? "live" : "frozen") + "-" + exportTimestamp();
+  var stem = "scanner-" + (
+    state.mode === "CURRENT" ? (state.demoNotice ? "demo" : "live") : "frozen"
+  ) + "-" + exportTimestamp();
   downloadBlob(stem + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
   var msg = "Downloaded CSV (" + rows.length + " row(s).";
   setStatus(msg);
@@ -1863,7 +2036,25 @@ function init() {
   });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closeDetail();
+    var overlay = el("detail-overlay");
+    if (e.key === "Escape" && overlay && !overlay.hidden) closeDetail();
+  });
+
+  el("detail-overlay").addEventListener("keydown", function (e) {
+    if (e.key !== "Tab") return;
+    var focusable = el("detail-overlay").querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   // Mode toggle buttons
@@ -1942,22 +2133,27 @@ function init() {
     });
   });
 
-  // Start with frozen (instant), then auto-discover live
-  loadScanner();
+  // Start with frozen (instant), then auto-discover live. Meta is fetched first so
+  // the guided demo banner and labels are correct before the first render.
+  loadMeta().then(function () {
+    loadScanner();
+    loadProviderStatus();
+    loadCadenceStatus();
+  });
   setupNewsFeedToggles();
   setupNewsPanelControls();
   var showNewsBtn = el("btn-show-news-panel");
   if (showNewsBtn) {
     showNewsBtn.addEventListener("click", function () {
       applyNewsPanelMode("compact");
+      var newsList = el("news-feed-list");
+      if (newsList) newsList.focus();
     });
   }
   var exportSnapBtn = el("btn-export-snapshot");
   if (exportSnapBtn) exportSnapBtn.addEventListener("click", exportSnapshot);
   var exportCsvBtn = el("btn-export-csv");
   if (exportCsvBtn) exportCsvBtn.addEventListener("click", exportCsvDownload);
-  loadProviderStatus();
-  loadCadenceStatus();
 }
 
 document.addEventListener("DOMContentLoaded", init);

@@ -18,6 +18,7 @@ const state = {
   autoTimer: null,
   summary: null,
   comparisonRows: [],
+  demoNotice: null,
 };
 
 /* ------------------------------------------------------------------ fetching */
@@ -122,6 +123,13 @@ function renderReadiness(readiness) {
     + "\n\n" + (readiness.demo_note || "");
 
   const live = el("live-ready");
+  if (state.demoNotice) {
+    live.textContent = "SYNTHETIC SOURCES READY";
+    live.className = "ready-badge ok";
+    live.title = "Guided demo: synthetic market, news, borrow and SEC providers. "
+      + "No live provider or account is contacted.";
+    return;
+  }
   live.textContent = readiness.live_sources_ready ? "LIVE SOURCES READY" : "LIVE SOURCES NOT READY";
   live.className = "ready-badge " + (readiness.live_sources_ready ? "ok" : "none");
   live.title = (readiness.live_checks || [])
@@ -173,12 +181,27 @@ function renderBanners(header, extra) {
   const holder = el("banners");
   holder.textContent = "";
   const banners = (header && header.banners) || [];
-  banners.concat(extra || []).forEach((message) => {
+  const messages = [];
+  [state.demoNotice].concat(banners, extra || []).forEach((message) => {
+    if (message && messages.indexOf(message) === -1) messages.push(message);
+  });
+  messages.forEach((message) => {
     const div = document.createElement("div");
-    div.className = "banner" + (/PREVIEW|EXPERIMENTAL/.test(message) ? " preview" : "");
+    const guided = /GUIDED SYNTHETIC DEMO/.test(message);
+    div.className = "banner"
+      + (guided ? " warn" : /PREVIEW|EXPERIMENTAL/.test(message) ? " preview" : "");
     div.textContent = message;
     holder.appendChild(div);
   });
+}
+
+async function loadMeta() {
+  try {
+    const meta = await getJSON("/api/meta");
+    state.demoNotice = meta.demo_notice || null;
+  } catch (error) {
+    // Presentation context only; never block the dashboard on it.
+  }
 }
 
 function renderHeader(header) {
@@ -193,6 +216,7 @@ function renderHead() {
   columns().forEach(([label]) => {
     const th = document.createElement("th");
     th.textContent = label;
+    th.scope = "col";
     head.appendChild(th);
   });
 }
@@ -286,8 +310,16 @@ function renderRows(rows) {
   rows.forEach((row) => {
     const tr = document.createElement("tr");
     tr.className = "clickable";
+    tr.tabIndex = 0;
+    tr.setAttribute("aria-haspopup", "true");
     if (state.selected === row.symbol) tr.classList.add("selected");
     tr.addEventListener("click", () => selectSymbol(row.symbol));
+    tr.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectSymbol(row.symbol);
+      }
+    });
     columns().forEach(([, key]) => tr.appendChild(cellFor(row, key)));
     body.appendChild(tr);
   });
@@ -578,10 +610,14 @@ function buildChart(chart) {
 function buildRuleTable(rules) {
   const scroll = document.createElement("div");
   scroll.className = "table-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Rule evaluation table, scrollable");
   const table = document.createElement("table");
   table.innerHTML = `<thead><tr>
     <th>Rule</th><th>Category</th><th>Outcome</th><th>Observed value</th>
     <th>Threshold</th><th>Evidence</th><th class="wrap">Reason</th></tr></thead>`;
+  table.querySelectorAll("thead th").forEach((th) => { th.scope = "col"; });
   const body = document.createElement("tbody");
   rules.forEach((rule) => {
     const tr = document.createElement("tr");
@@ -606,11 +642,15 @@ function buildRuleTable(rules) {
 function buildMethodologyComparison(rows) {
   const scroll = document.createElement("div");
   scroll.className = "table-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Methodology comparison table, scrollable");
   const table = document.createElement("table");
   table.innerHTML = `<thead><tr>
     <th>Methodology</th><th>Pressure</th><th>Ignition</th><th>Coverage</th>
     <th>Classification</th><th>Evaluable?</th><th class="wrap">Supporting Evidence</th>
     <th class="wrap">Missing Evidence</th><th class="wrap">Reason</th></tr></thead>`;
+  table.querySelectorAll("thead th").forEach((th) => { th.scope = "col"; });
   const body = document.createElement("tbody");
   rows.forEach((item) => {
     const coverage = item.evidence_coverage || {};
@@ -765,9 +805,18 @@ function renderMethodologyTable(rows) {
     const tr = document.createElement("tr");
     tr.setAttribute("data-symbol", row.symbol);
     tr.className = "clickable";
-    tr.addEventListener("click", () => {
+    tr.tabIndex = 0;
+    tr.setAttribute("aria-haspopup", "true");
+    const openRow = () => {
       state.selected = row.symbol;
       synchronizeComparisonSelection();
+    };
+    tr.addEventListener("click", openRow);
+    tr.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openRow();
+      }
     });
     values.forEach((value) => {
       tr.appendChild(text(
@@ -927,6 +976,14 @@ function statBlock(items) {
   return row;
 }
 
+function demoNoticeNode() {
+  if (!state.demoNotice) return null;
+  const node = document.createElement("div");
+  node.className = "banner warn";
+  node.textContent = state.demoNotice;
+  return node;
+}
+
 async function selectSymbol(symbol) {
   state.selected = symbol;
   const panel = el("detail-panel");
@@ -940,11 +997,15 @@ async function selectSymbol(symbol) {
     detail = await getJSON(`/api/symbol?symbol=${encodeURIComponent(symbol)}&mode=${state.mode}`);
   } catch (error) {
     panel.textContent = "";
+    const notice = demoNoticeNode();
+    if (notice) panel.appendChild(notice);
     panel.appendChild(text(document.createElement("h2"), `${symbol}`));
     panel.appendChild(text(document.createElement("p"), `Detail unavailable: ${error.message}`));
     return;
   }
   panel.textContent = "";
+  const notice = demoNoticeNode();
+  if (notice) panel.appendChild(notice);
   if (detail.error) {
     panel.appendChild(text(document.createElement("h2"), symbol));
     panel.appendChild(text(document.createElement("p"), detail.error));
@@ -1186,6 +1247,14 @@ async function loadResearchSummary() {
       kv("Phase 3E started", String(s.phase3e_started)),
     ]));
 
+    if (state.demoNotice) {
+      const demoNote = document.createElement("div");
+      demoNote.className = "banner warn";
+      demoNote.textContent = "Panel 2 is the GUIDED SYNTHETIC DEMO (DEMO1–DEMO8, fictional). "
+        + "Panel 1 is real historical research. The two panels are never combined.";
+      panel.appendChild(demoNote);
+    }
+
     panel.appendChild(section("Panel 2 — Current operational screen"));
     panel.appendChild(statBlock([
       [c.candidate_count === undefined ? 0 : c.candidate_count, "Current candidates"],
@@ -1209,10 +1278,12 @@ async function loadResearchSummary() {
       sep.textContent = payload.separation_note;
       panel.appendChild(sep);
     }
-    const preview = document.createElement("div");
-    preview.className = "banner preview";
-    preview.textContent = s.preview_banner;
-    panel.appendChild(preview);
+    if (s.preview_banner) {
+      const preview = document.createElement("div");
+      preview.className = "banner preview";
+      preview.textContent = s.preview_banner;
+      panel.appendChild(preview);
+    }
     (s.notes || []).forEach((note) => {
       const p = document.createElement("p");
       p.className = "muted";
@@ -1250,16 +1321,23 @@ function doExportCsv() {
 
 /* ---------------------------------------------------------------------- wire */
 
+function setTabState(id, active) {
+  const node = el(id);
+  if (!node) return;
+  node.classList.toggle("active", active);
+  node.setAttribute("aria-pressed", active ? "true" : "false");
+}
+
 function setMode(mode) {
   state.mode = mode;
   state.selected = null;
   el("detail-panel").hidden = true;
   el("comparison-panel").hidden = true;
   el("research-summary-panel").hidden = true;
-  el("btn-frozen").classList.toggle("active", mode === "FROZEN_RESEARCH");
-  el("btn-current").classList.toggle("active", mode === "CURRENT");
-  el("btn-research-summary").classList.remove("active");
-  el("btn-comparison").classList.remove("active");
+  setTabState("btn-frozen", mode === "FROZEN_RESEARCH");
+  setTabState("btn-current", mode === "CURRENT");
+  setTabState("btn-research-summary", false);
+  setTabState("btn-comparison", false);
   el("current-controls").hidden = mode !== "CURRENT";
   el("refresh-controls").hidden = mode !== "CURRENT";
   loadScreener();
@@ -1273,23 +1351,23 @@ function clearFilters() {
   loadScreener();
 }
 
-function init() {
+async function init() {
   el("btn-frozen").addEventListener("click", () => setMode("FROZEN_RESEARCH"));
   el("btn-current").addEventListener("click", () => setMode("CURRENT"));
   el("btn-comparison").addEventListener("click", () => {
     el("detail-panel").hidden = true;
     el("research-summary-panel").hidden = true;
     el("comparison-panel").hidden = false;
-    el("btn-frozen").classList.remove("active");
-    el("btn-current").classList.remove("active");
-    el("btn-comparison").classList.add("active");
-    el("btn-research-summary").classList.remove("active");
+    setTabState("btn-frozen", false);
+    setTabState("btn-current", false);
+    setTabState("btn-comparison", true);
+    setTabState("btn-research-summary", false);
     loadComparison();
   });
   el("btn-research-summary").addEventListener("click", () => {
     el("comparison-panel").hidden = true;
-    el("btn-comparison").classList.remove("active");
-    el("btn-research-summary").classList.add("active");
+    setTabState("btn-comparison", false);
+    setTabState("btn-research-summary", true);
     loadResearchSummary();
   });
   el("btn-load-current").addEventListener("click", async () => {
@@ -1325,6 +1403,7 @@ function init() {
   el("btn-more-filters").addEventListener("click", () => {
     const node = el("advanced-filters");
     node.hidden = !node.hidden;
+    el("btn-more-filters").setAttribute("aria-expanded", node.hidden ? "false" : "true");
   });
   el("btn-clear-filters").addEventListener("click", clearFilters);
   el("filter-symbol").addEventListener("input", loadScreener);
@@ -1337,7 +1416,16 @@ function init() {
    "filter-min-pass", "filter-max-unknown", "filter-min-coverage"]
     .forEach((id) => { const node = el(id); if (node) node.addEventListener("change", loadScreener); });
 
-  /* Frozen mode is rendered first and never waits on a provider. */
+  await loadMeta();
+  if (state.demoNotice) {
+    // The guided demo's populated surface is the current screen. Frozen research
+    // remains one click away and is never mixed with synthetic rows.
+    state.mode = "CURRENT";
+    setTabState("btn-frozen", false);
+    setTabState("btn-current", true);
+    el("current-controls").hidden = false;
+    el("refresh-controls").hidden = false;
+  }
   renderHead();
   loadScreener();
   loadHealth();

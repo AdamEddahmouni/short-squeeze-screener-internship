@@ -341,9 +341,13 @@ def resolve_application_config(
     ibkr_client_id = _integer(
         "IBKR_CLIENT_ID", merged["IBKR_CLIENT_ID"], minimum=0, maximum=2_147_483_647
     )
+    from .guided_demo import guided_demo_enabled
+
+    guided_demo = guided_demo_enabled()
     host = (
         "0.0.0.0"
         if mode is DeploymentMode.CLOUD_PROVIDER_MODE
+        or (guided_demo and os.environ.get("HOST") == "0.0.0.0")
         else "127.0.0.1"
     )
 

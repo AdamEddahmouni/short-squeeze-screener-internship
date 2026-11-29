@@ -4,11 +4,22 @@ Tests require Python **3.12** and the `test` optional dependency.
 
 ```bash
 python -m pip install -e ".[test]"
-python -m pytest -p no:cacheprovider --basetemp .pytest-run
+make test
 ```
 
-Normal tests are offline and deterministic. They use synthetic providers and must
-not call Finviz, NewsAPI, Finnhub, SEC EDGAR, IBKR, or Railway.
+The `make test` suite is the offline product suite used by CI: **1,766 passed,
+43 skipped** at version 0.16.0 (Python 3.12, Linux). It covers the application,
+adapters, evidence, metrics, evaluation, readiness, research, release, and
+calibration packages with synthetic providers. No Finviz, NewsAPI, Finnhub, SEC
+EDGAR, IBKR, or Railway endpoint is contacted.
+
+`python -m pytest` without the suite paths also collects the private-research and
+environment suites (`tests/acquisition*`, `tests/compatibility`, `tests/validation`,
+`tests/tools/ibkr_historical_export`). Those need the private batch05/batch08
+artifacts, a full git baseline, or a running IB Gateway, none of which ship in the
+public repository. A failure there usually means the prerequisite is absent, not
+that the product regressed. Run them only in the environment that owns those
+artifacts.
 
 ## Focused checks
 
@@ -33,6 +44,14 @@ Use a new writable base directory and JUnit path for an authoritative run. Parse
 the XML for tests, passed, skipped, failures, errors, and duration.
 
 ```bash
+python -m pytest $(make -s print-offline-suite) \
+  -o addopts="" -p no:cacheprovider --basetemp .pytest-run \
+  --junitxml=test-results.xml
+```
+
+Whole-tree run (requires the private artifacts and gateway described above):
+
+```bash
 python -m pytest -p no:cacheprovider --basetemp .pytest-run --junitxml=test-results.xml
 ```
 
@@ -42,6 +61,13 @@ python -m pytest -p no:cacheprovider --basetemp .pytest-run --junitxml=test-resu
 doc set exists, that `.env.example` uses safe placeholders and expected names,
 and that public docs omit personal/academic markers. Update that test when
 intentionally expanding `.env.example` keys.
+
+## Optional dependencies
+
+IBKR callback tests call `pytest.importorskip("ibapi", reason=...)` when the
+optional package is absent. The skip is explicit and counted; it is never a silent
+pass. The collector and gateway tests still need a reachable IB Gateway and are not
+part of the public offline suite.
 
 ## Related
 

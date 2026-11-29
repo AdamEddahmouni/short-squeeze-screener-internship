@@ -26,6 +26,7 @@ brokerage accounts, recommend trades, or claim predictive validation.
 | Document | Task |
 |---|---|
 | [How-to guides](how-to-guides.md) | Cloud/Railway, providers, frozen demo, collectors, deploy-sync, morning checks, security locks |
+| [Guided synthetic demo](GUIDED_DEMO.md) | Populate the Scanner and methodology views with deterministic fictional data; no credentials |
 | [Collectors](COLLECTORS.md) | Enable and operate supplemental evidence collectors |
 | [Deployment](DEPLOYMENT.md) | Docker and Railway deploy boundary |
 | [Railway IB Gateway](railway-ib-gateway.md) | Optional IBKR sidecar on Railway (private network) |
@@ -65,5 +66,6 @@ brokerage accounts, recommend trades, or claim predictive validation.
 
 ## Architecture decisions
 
+Start with the [themed ADR index](adr/README.md) (70 decisions, grouped by problem).
 Product behavior constraints live in [adr/](adr/). Release and privacy audit notes are
 in [release/](release/).

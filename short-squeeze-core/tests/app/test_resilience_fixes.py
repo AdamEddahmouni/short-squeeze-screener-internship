@@ -80,6 +80,10 @@ def test_note_discovery_scan_seeds_last_scan_for_loop():
 
 @pytest.fixture(scope="module")
 def app_session_cls():
+    pytest.importorskip(
+        "ibapi",
+        reason="The IBKR callback-arity tests need the optional ibapi package.",
+    )
     return build_session_class()
 
 

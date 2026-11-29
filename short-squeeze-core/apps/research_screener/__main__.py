@@ -191,6 +191,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--check", action="store_true", help="print availability and exit without serving"
     )
+    parser.add_argument(
+        "--guided-demo",
+        action="store_true",
+        dest="guided_demo",
+        help=(
+            "run the read-only guided synthetic demo (requires --mode FROZEN_DEMO): "
+            "eight fictional tickers populate the current screen; frozen research "
+            "cases stay untouched"
+        ),
+    )
     return parser
 
 
@@ -202,6 +212,18 @@ def main(argv: list[str] | None = None) -> int:
     # code (which reads from env vars) sees the keys before the config
     # pipeline processes them. Only preload in LOCAL_FULL mode.
     selected_mode = deployment_mode(args.mode or os.environ.get("SQUEEZE_APP_MODE"))
+    from .guided_demo import GUIDED_DEMO_ENV, build_guided_demo_session, guided_demo_enabled
+
+    guided = bool(args.guided_demo or guided_demo_enabled())
+    if guided and selected_mode is not DeploymentMode.FROZEN_DEMO:
+        print(
+            "--guided-demo requires --mode FROZEN_DEMO. The guided demo is a "
+            "presentation overlay on the frozen research deployment; it is not a "
+            "live-provider mode."
+        )
+        return 2
+    if guided:
+        os.environ[GUIDED_DEMO_ENV] = "1"
     if (
         private_file
         and private_file.is_file()
@@ -227,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
         use_frozen_demo=application_config.deployment.mode is not DeploymentMode.LOCAL_FULL,
     )
     runtime = configure_application(application_config)
+    if guided:
+        from .session_state import reset_session
+
+        reset_session(build_guided_demo_session())
     if private_file and private_file.is_file():
         runtime._private_config_path = private_file.resolve()
         if runtime.finviz.configured:
@@ -244,25 +270,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FinBERT sentiment          : NOT READY ({err})")
         else:
             print("  FinBERT sentiment          : DISABLED")
-    if runtime_config.enable_local_ibkr:
-        from .provider_session import LiveProvider, ibkr_endpoint_from_config
-        from .session_state import ScreenerSession, reset_session
+    if not guided:
+        # The guided session was injected above; a live or cloud-unavailable
+        # provider must not replace it.
+        if runtime_config.enable_local_ibkr:
+            from .provider_session import LiveProvider, ibkr_endpoint_from_config
+            from .session_state import ScreenerSession, reset_session
 
-        reset_session(ScreenerSession(
-            provider=LiveProvider(
-                ibkr_endpoint=ibkr_endpoint_from_config(
-                    application_config.providers.ibkr,
+            reset_session(ScreenerSession(
+                provider=LiveProvider(
+                    ibkr_endpoint=ibkr_endpoint_from_config(
+                        application_config.providers.ibkr,
+                    ),
                 ),
-            ),
-            external_providers=runtime,
-        ))
-    else:
-        from .provider_session import CloudUnavailableProvider
-        from .session_state import ScreenerSession, reset_session
+                external_providers=runtime,
+            ))
+        else:
+            from .provider_session import CloudUnavailableProvider
+            from .session_state import ScreenerSession, reset_session
 
-        reset_session(ScreenerSession(
-            provider=CloudUnavailableProvider(), external_providers=runtime,
-        ))
+            reset_session(ScreenerSession(
+                provider=CloudUnavailableProvider(), external_providers=runtime,
+            ))
 
     print(f"\n{APP_TITLE}")
     print(DISCLAIMER)
@@ -270,6 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     frozen_ok, lines = _preflight(runtime_config)
     for line in lines:
         print(line)
+    if guided:
+        print(
+            "  Guided synthetic demo     : ENABLED — 8 fictional tickers "
+            "(DEMO1–DEMO8); no live provider or account is contacted"
+        )
 
     if not frozen_ok:
         print(
@@ -314,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     # data on the very first page load instead of an empty screen, and
     # starts the auto-refresh loop so providers keep feeding data through
     # without any manual interaction — essential for demonstrations.
-    if not args.check:
+    if not args.check and not guided:
         from . import session_state as _ss
         _session = _ss.get_session()
         _boot = threading.Thread(
