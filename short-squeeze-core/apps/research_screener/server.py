@@ -607,12 +607,18 @@ class ScreenerHandler(BaseHTTPRequestHandler):
                 mode=_mode,
             ))
         elif route == "/api/meta":
+            from . import guided_demo, session_state
+
+            _notice = guided_demo.demo_notice_for(session_state.get_session())
             self._json(
                 {
                     "title": snapshot_module.APP_TITLE,
                     "disclaimer": snapshot_module.DISCLAIMER,
                     "sort_keys": list(snapshot_module.SORT_KEYS),
                     "modes": [str(mode) for mode in snapshot_module.Mode],
+                    "guided_demo": bool(_notice),
+                    "demo_notice": _notice,
+                    "predictive_validation": "NOT_COMPLETED",
                     "export_dir": self.export_dir.name,
                 }
             )
@@ -1038,11 +1044,13 @@ class ScreenerHandler(BaseHTTPRequestHandler):
 
         # Get rows: try live first, fall back to frozen
         rows: list[dict[str, Any]] = []
+        session = None
         try:
             session = session_state.get_session()
             rows = session.rows()
         except Exception:
             pass
+        guided_demo = bool(getattr(session, "demo_mode", None))
         if not rows:
             try:
                 frozen = snapshot_module.frozen_snapshot()
@@ -1074,7 +1082,10 @@ class ScreenerHandler(BaseHTTPRequestHandler):
         fetched = 0
         for sym, cls in all_symbols:
             try:
-                headlines = orch.fetch_news(sym)
+                if guided_demo:
+                    headlines = session.external_providers.news_for(sym)
+                else:
+                    headlines = orch.fetch_news(sym)
             except Exception:
                 headlines = []
             if headlines:
@@ -1518,7 +1529,15 @@ class ScreenerServer(ThreadingHTTPServer):
             and os.environ.get("HOST") == "0.0.0.0"
         )
         _cloud = host == "0.0.0.0" and mode is DeploymentMode.CLOUD_PROVIDER_MODE
-        if host not in ("127.0.0.1", "localhost") and not _cloud and not _docker_local:
+        from .guided_demo import guided_demo_enabled
+
+        _guided = host == "0.0.0.0" and guided_demo_enabled()
+        if (
+            host not in ("127.0.0.1", "localhost")
+            and not _cloud
+            and not _docker_local
+            and not _guided
+        ):
             raise ValueError(
                 f"refusing to bind {host!r} outside explicit CLOUD_PROVIDER_MODE"
             )

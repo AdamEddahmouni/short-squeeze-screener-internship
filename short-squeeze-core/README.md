@@ -17,6 +17,7 @@ First run: [docs/getting-started.md](docs/getting-started.md)
 ## Capabilities
 
 - Runtime modes: `LOCAL_FULL`, `CLOUD_PROVIDER_MODE`, `FROZEN_DEMO`
+- Guided synthetic demo overlay for the current screen (`--guided-demo`; no credentials)
 - Provider adapters: Finviz Elite, NewsAPI, Finnhub, SEC EDGAR, local/remote IBKR
 - Methodologies: Legacy, peer-reference, Evidence-Gated Prime, canonical Phase 3A views
 - Field-level provenance, freshness, status, and research admissibility
@@ -54,6 +55,16 @@ Open `http://127.0.0.1:8787/`. Frozen mode does not need provider credentials.
 Pass `--config .env` to load an explicit file; otherwise process environment and
 safe defaults apply.
 
+To populate the Scanner and methodology comparison with fictional deterministic
+data instead of the fieldless frozen rows:
+
+```bash
+python -m apps.research_screener --mode FROZEN_DEMO --guided-demo --no-browser
+```
+
+This is a presentation overlay, not a new mode and not market data; see
+[Guided synthetic demo](docs/GUIDED_DEMO.md).
+
 Full tutorial with verification and troubleshooting: [docs/getting-started.md](docs/getting-started.md).
 
 ## Configuration
@@ -79,6 +90,7 @@ See [Configuration](docs/CONFIGURATION.md), [Providers](docs/PROVIDERS.md), and
 | Mode | Provider behavior | Network bind | Intended use |
 |---|---|---|---|
 | `FROZEN_DEMO` | Sanitized bundled data; private file not loaded | `127.0.0.1` | Evaluation and integration |
+| `FROZEN_DEMO --guided-demo` | Same mode plus a deterministic synthetic current-screen provider; no network | `127.0.0.1` | Populated UI review and screenshots |
 | `CLOUD_PROVIDER_MODE` | Environment-configured cloud-safe providers; no local IBKR probe | `0.0.0.0:$PORT` | Containers and Railway |
 | `LOCAL_FULL` | Explicit local provider file and optional IBKR | `127.0.0.1` | Operator workstation |
 
@@ -115,12 +127,15 @@ See [Methodologies](docs/METHODOLOGIES.md) and [Reproducibility](docs/reproducib
 ## Testing
 
 ```bash
-python -m pytest -p no:cacheprovider --basetemp .pytest-run
+make test
 python tools/integration_acceptance.py --mode frozen
+python -m pytest tests/app/test_guided_demo.py -q -o addopts=""
 ```
 
-Normal tests use synthetic fakes and do not call live providers. See
-[Testing](docs/TESTING.md).
+`make test` is the 1,766-pass, 43-skip offline product suite used by CI. Normal
+tests use synthetic fakes and do not call live providers. IBKR callback tests skip
+explicitly when the optional `ibapi` package is absent; the private research and
+gateway suites require artifacts not shipped here. See [Testing](docs/TESTING.md).
 
 ## Containers and Railway
 

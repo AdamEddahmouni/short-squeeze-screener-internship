@@ -19,7 +19,7 @@
 
 .PHONY: help up up-full build dev logs logs-screener logs-gateway
 .PHONY: down stop clean clean-cache ps pull doctor doctor-json
-.PHONY: deploy deploy-sync deploy-ib-gateway railway-sync-ib-gateway-vars check-railway-mirror tidy precommit precommit-quick install-hooks test-quick
+.PHONY: deploy deploy-sync deploy-ib-gateway railway-sync-ib-gateway-vars check-railway-mirror tidy precommit precommit-quick install-hooks test print-offline-suite test-quick
 
 # ── Help ──────────────────────────────────────────────────────────────
 
@@ -234,6 +234,24 @@ precommit: precommit-quick ## Run import checks and verify Makefile is valid
 	@printf "\n  \033[32mOK\033[0m All pre-commit checks passed.\n"
 
 # ── Testing ────────────────────────────────────────────────────────
+
+OFFLINE_SUITE = \
+	tests/app tests/adapters tests/analysis tests/evidence tests/evaluation \
+	tests/fixtures tests/intelligence tests/metrics tests/readiness tests/release \
+	tests/research tests/calibration \
+	tests/test_cli.py tests/test_contract_validation.py tests/test_fixture_integrity.py \
+	tests/test_market_bar_cli.py tests/test_market_snapshot_contract.py \
+	tests/test_phase_1i_documentation.py tests/test_quality_semantics.py \
+	tests/test_replay_determinism.py tests/test_replay_ordering.py \
+	tests/test_serialization.py tests/test_trade_quote_cli.py tests/test_trade_quote_contract.py
+
+test: ## Run the offline product suite (no providers, no IB Gateway)
+	@printf "\033[32m. Running offline product suite...\033[0m\n"
+	python -m pytest $(OFFLINE_SUITE) -o addopts="" -p no:cacheprovider \
+		--basetemp .pytest-tmp -q
+
+print-offline-suite: ## Print the CI test paths (one line)
+	@echo $(OFFLINE_SUITE)
 
 test-quick: precommit-quick ## Run import checks and a fast smoke test
 	@printf "  \033[36mpytest\033[0m  smoke tests ... "; \

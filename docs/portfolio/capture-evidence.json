@@ -1,0 +1,61 @@
+{
+  "captured_at": "2026-11-29",
+  "application": "short-squeeze-research-screener",
+  "version": "0.16.0",
+  "deployment_mode": "FROZEN_DEMO",
+  "guided_demo": true,
+  "data_classification": "SYNTHETIC_FICTIONAL",
+  "symbols": ["DEMO1", "DEMO2", "DEMO3", "DEMO4", "DEMO5", "DEMO6", "DEMO7", "DEMO8"],
+  "command": "GUIDED_DEMO=1 HOST=0.0.0.0 SQUEEZE_APP_MODE=FROZEN_DEMO python -m apps.research_screener --mode FROZEN_DEMO --guided-demo --no-browser --port 3000",
+  "origin": "http://127.0.0.1:3000",
+  "browser": "Chromium via Freebuff cloud browser",
+  "viewport_css_px": {
+    "scanner": "1240x1223 pixels; 992 CSS-px layout width at 84% page zoom",
+    "methodology_comparison": "1220x1713 pixels; 992 CSS-px layout width at 80% page zoom",
+    "candidate_detail": "1240x1223 pixels",
+    "field_provenance": "1240x1223 pixels",
+    "research_summary": "1171x1736 pixels, element capture of #research-summary-panel"
+  },
+  "captures": [
+    {
+      "file": "assets/guided-scanner.png",
+      "route": "/",
+      "shows": "8 synthetic candidates with PRIME, SUBPRIME, WATCH, NOT_QUALIFIED and UNEVALUABLE classifications; synthetic banner; synthetic provider label"
+    },
+    {
+      "file": "assets/guided-methodology-comparison.png",
+      "route": "/advanced (Methodology Comparison)",
+      "shows": "6 plotted and 2 unplotted candidates, comparison table, pressure/ignition/coverage columns, guided banner, synthetic sources ready"
+    },
+    {
+      "file": "assets/guided-candidate-detail.png",
+      "route": "/ (DEMO1 detail drawer)",
+      "shows": "candidate header, short pressure, ignition, headlines and sentiment; the full synthetic notice inside the drawer"
+    },
+    {
+      "file": "assets/guided-field-provenance.png",
+      "route": "/advanced (DEMO1 symbol detail)",
+      "shows": "per-field provider, event time, receipt time, freshness, evidence ID, readiness and admissibility"
+    },
+    {
+      "file": "assets/guided-research-summary.png",
+      "route": "/advanced (Research Summary)",
+      "shows": "real frozen research totals and the synthetic current panel, explicitly separated"
+    }
+  ],
+  "invariants": {
+    "live_provider_contacted": false,
+    "brokerage_account_accessed": false,
+    "order_or_execution_surface_used": false,
+    "frozen_research_modified": false,
+    "synthetic_rows_in_frozen_fixture": false,
+    "predictive_validation_claimed": false,
+    "synthetic_banner_present_in_every_capture": true
+  },
+  "notes": [
+    "All prices, headlines, filings, borrow observations and sentiment labels are invented.",
+    "The 25-rule evaluator, methodology projections, session, API and browser views are the production code paths.",
+    "The frozen research panel contains real historical research artifacts and is never combined with the synthetic current panel.",
+    "The preview viewport is narrower than a desktop window; page zoom was used for table composition only."
+  ]
+}

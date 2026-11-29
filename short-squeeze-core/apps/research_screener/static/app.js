@@ -18,6 +18,7 @@ const state = {
   autoTimer: null,
   summary: null,
   comparisonRows: [],
+  demoNotice: null,
 };
 
 /* ------------------------------------------------------------------ fetching */
@@ -122,6 +123,13 @@ function renderReadiness(readiness) {
     + "\n\n" + (readiness.demo_note || "");
 
   const live = el("live-ready");
+  if (state.demoNotice) {
+    live.textContent = "SYNTHETIC SOURCES READY";
+    live.className = "ready-badge ok";
+    live.title = "Guided demo: synthetic market, news, borrow and SEC providers. "
+      + "No live provider or account is contacted.";
+    return;
+  }
   live.textContent = readiness.live_sources_ready ? "LIVE SOURCES READY" : "LIVE SOURCES NOT READY";
   live.className = "ready-badge " + (readiness.live_sources_ready ? "ok" : "none");
   live.title = (readiness.live_checks || [])
@@ -173,12 +181,27 @@ function renderBanners(header, extra) {
   const holder = el("banners");
   holder.textContent = "";
   const banners = (header && header.banners) || [];
-  banners.concat(extra || []).forEach((message) => {
+  const messages = [];
+  [state.demoNotice].concat(banners, extra || []).forEach((message) => {
+    if (message && messages.indexOf(message) === -1) messages.push(message);
+  });
+  messages.forEach((message) => {
     const div = document.createElement("div");
-    div.className = "banner" + (/PREVIEW|EXPERIMENTAL/.test(message) ? " preview" : "");
+    const guided = /GUIDED SYNTHETIC DEMO/.test(message);
+    div.className = "banner"
+      + (guided ? " warn" : /PREVIEW|EXPERIMENTAL/.test(message) ? " preview" : "");
     div.textContent = message;
     holder.appendChild(div);
   });
+}
+
+async function loadMeta() {
+  try {
+    const meta = await getJSON("/api/meta");
+    state.demoNotice = meta.demo_notice || null;
+  } catch (error) {
+    // Presentation context only; never block the dashboard on it.
+  }
 }
 
 function renderHeader(header) {
@@ -927,6 +950,14 @@ function statBlock(items) {
   return row;
 }
 
+function demoNoticeNode() {
+  if (!state.demoNotice) return null;
+  const node = document.createElement("div");
+  node.className = "banner warn";
+  node.textContent = state.demoNotice;
+  return node;
+}
+
 async function selectSymbol(symbol) {
   state.selected = symbol;
   const panel = el("detail-panel");
@@ -940,11 +971,15 @@ async function selectSymbol(symbol) {
     detail = await getJSON(`/api/symbol?symbol=${encodeURIComponent(symbol)}&mode=${state.mode}`);
   } catch (error) {
     panel.textContent = "";
+    const notice = demoNoticeNode();
+    if (notice) panel.appendChild(notice);
     panel.appendChild(text(document.createElement("h2"), `${symbol}`));
     panel.appendChild(text(document.createElement("p"), `Detail unavailable: ${error.message}`));
     return;
   }
   panel.textContent = "";
+  const notice = demoNoticeNode();
+  if (notice) panel.appendChild(notice);
   if (detail.error) {
     panel.appendChild(text(document.createElement("h2"), symbol));
     panel.appendChild(text(document.createElement("p"), detail.error));
@@ -1186,6 +1221,14 @@ async function loadResearchSummary() {
       kv("Phase 3E started", String(s.phase3e_started)),
     ]));
 
+    if (state.demoNotice) {
+      const demoNote = document.createElement("div");
+      demoNote.className = "banner warn";
+      demoNote.textContent = "Panel 2 is the GUIDED SYNTHETIC DEMO (DEMO1–DEMO8, fictional). "
+        + "Panel 1 is real historical research. The two panels are never combined.";
+      panel.appendChild(demoNote);
+    }
+
     panel.appendChild(section("Panel 2 — Current operational screen"));
     panel.appendChild(statBlock([
       [c.candidate_count === undefined ? 0 : c.candidate_count, "Current candidates"],
@@ -1273,7 +1316,7 @@ function clearFilters() {
   loadScreener();
 }
 
-function init() {
+async function init() {
   el("btn-frozen").addEventListener("click", () => setMode("FROZEN_RESEARCH"));
   el("btn-current").addEventListener("click", () => setMode("CURRENT"));
   el("btn-comparison").addEventListener("click", () => {
@@ -1337,7 +1380,16 @@ function init() {
    "filter-min-pass", "filter-max-unknown", "filter-min-coverage"]
     .forEach((id) => { const node = el(id); if (node) node.addEventListener("change", loadScreener); });
 
-  /* Frozen mode is rendered first and never waits on a provider. */
+  await loadMeta();
+  if (state.demoNotice) {
+    // The guided demo's populated surface is the current screen. Frozen research
+    // remains one click away and is never mixed with synthetic rows.
+    state.mode = "CURRENT";
+    el("btn-frozen").classList.remove("active");
+    el("btn-current").classList.add("active");
+    el("current-controls").hidden = false;
+    el("refresh-controls").hidden = false;
+  }
   renderHead();
   loadScreener();
   loadHealth();

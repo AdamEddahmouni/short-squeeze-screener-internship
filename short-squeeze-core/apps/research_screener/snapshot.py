@@ -351,9 +351,17 @@ def research_summary() -> dict[str, Any]:
     session = session_state.get_session()
     current = session.summary()
     current["panel"] = "CURRENT OPERATIONAL SCREEN"
+    from .guided_demo import demo_notice_for
+
+    notice = demo_notice_for(session)
 
     return {
-        "header": header(Mode.FROZEN_RESEARCH, mode_label=mode_label),
+        "header": header(
+            Mode.FROZEN_RESEARCH, mode_label=mode_label,
+            extra_banners=[notice] if notice else None,
+        ),
+        "guided_demo": bool(notice),
+        "demo_notice": notice,
         "historical_research": historical,
         "current_operational_screen": current,
         "separation_note": (
@@ -384,6 +392,45 @@ def health(
     if not frozen_available:
         from .frozen_demo import load_frozen_demo
         frozen_available = bool(load_frozen_demo()["rows"])
+
+    from .guided_demo import demo_notice_for
+
+    notice = demo_notice_for(session)
+    if notice:
+        try:
+            guided_entries = session.provider.health_entries()  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - health must never fail
+            guided_entries = []
+        guided_entries.append({
+            "name": "Frozen Research Artifacts",
+            "state": "AVAILABLE" if frozen_available else "UNAVAILABLE",
+            "detail": (
+                "Sanitized historical research cases remain available and are "
+                "separate from the synthetic current screen."
+            ),
+        })
+        try:
+            guided_calls = [
+                item.as_dict() for item in session.provider.statuses()  # type: ignore[attr-defined]
+            ]
+        except Exception:  # noqa: BLE001
+            guided_calls = []
+        result = {
+            "providers": guided_entries,
+            "provider_calls": guided_calls,
+            "probed_at": _now(),
+            "frozen_research_available": frozen_available,
+            "current_mode_available": True,
+            "market_data_mode": "SYNTHETIC",
+            "auto_refresh": session.auto_refresh,
+            "readiness": demo_readiness(),
+            "guided_demo": True,
+            "demo_notice": notice,
+        }
+        if not cloud_mode:
+            from . import data_logger
+            data_logger.log_provider_status(result)
+        return result
 
     from .provider_session import CloudUnavailableProvider
     from .config import resolve_application_config
@@ -478,13 +525,26 @@ def current_snapshot(symbols: list[str] | None = None, *, refresh: bool = False)
 
     rows = session.rows()
     summary = session.summary()
-    label = (
-        session_state.CURRENT_MODE_LABEL
-        if rows
-        else "CURRENT DISCOVERY — NO CANDIDATES YET"
-    )
+    from .guided_demo import demo_notice_for
+
+    notice = demo_notice_for(session)
+    banners = ([notice] if notice else []) + CURRENT_BANNERS
+    if notice:
+        label = (
+            "GUIDED SYNTHETIC DEMO — CURRENT SCREEN"
+            if rows
+            else "GUIDED SYNTHETIC DEMO — NO CANDIDATES YET"
+        )
+    else:
+        label = (
+            session_state.CURRENT_MODE_LABEL
+            if rows
+            else "CURRENT DISCOVERY — NO CANDIDATES YET"
+        )
     return {
-        "header": header(Mode.CURRENT, mode_label=label, extra_banners=CURRENT_BANNERS),
+        "header": header(Mode.CURRENT, mode_label=label, extra_banners=banners),
+        "guided_demo": bool(notice),
+        "demo_notice": notice,
         "rows": rows,
         "row_count": len(rows),
         "available": bool(rows),
@@ -511,17 +571,29 @@ def current_detail(symbol: str) -> dict[str, Any]:
         session.add_manual_symbols([normalized])
         session.refresh_symbol(normalized)
     detail = session.detail(normalized)
+    from .guided_demo import demo_notice_for
+
+    notice = demo_notice_for(session)
+    banners = ([notice] if notice else []) + CURRENT_BANNERS
     if detail is None:
         return {
             "header": header(Mode.CURRENT, mode_label="CURRENT — SYMBOL NOT TRACKED",
-                             extra_banners=CURRENT_BANNERS),
+                             extra_banners=banners),
+            "guided_demo": bool(notice),
+            "demo_notice": notice,
             "available": False,
             "error": f"{normalized} is not a tracked current candidate.",
         }
     detail["header"] = header(
-        Mode.CURRENT, mode_label=session_state.CURRENT_MODE_LABEL,
-        extra_banners=CURRENT_BANNERS,
+        Mode.CURRENT,
+        mode_label=(
+            "GUIDED SYNTHETIC DEMO — CANDIDATE DETAIL"
+            if notice else session_state.CURRENT_MODE_LABEL
+        ),
+        extra_banners=banners,
     )
+    detail["guided_demo"] = bool(notice)
+    detail["demo_notice"] = notice
     return detail
 
 

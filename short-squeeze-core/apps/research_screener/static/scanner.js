@@ -10,6 +10,7 @@ const state = {
   sortKey: null,
   sortDesc: false,
   mode: "FROZEN",
+  demoNotice: null,
   triageFilter: "",
   blockerFilter: null,
   blockerOpen: false,
@@ -703,10 +704,13 @@ function sortRows(rows) {
 
 function defaultSort(rows) {
   var order = { PRIME: 0, SUBPRIME: 1, WATCH: 2, CONFLICTED: 3, NOT_QUALIFIED: 4, UNEVALUABLE: 5 };
+  function rank(value) {
+    return Object.prototype.hasOwnProperty.call(order, value) ? order[value] : 9;
+  }
   return rows.slice().sort(function (a, b) {
     var aCls = classification(a);
     var bCls = classification(b);
-    return (order[aCls] || 9) - (order[bCls] || 9)
+    return rank(aCls) - rank(bCls)
       || ((b.pressure || 0) + (b.ignition || 0)) - ((a.pressure || 0) + (a.ignition || 0));
   });
 }
@@ -819,7 +823,9 @@ function renderReadiness(rows) {
   var candidateCount = readiness
     ? Number(readiness.candidate_count || rows.length)
     : rows.length;
-  var modeLabel = state.mode === "CURRENT" ? "Live" : "Frozen";
+  var modeLabel = state.mode === "CURRENT"
+    ? (state.demoNotice ? "Demo" : "Live")
+    : "Frozen";
   var headline = modeLabel + " \u00b7 " + ruleEvaluable + "/" + candidateCount + " evaluable";
   pill.textContent = headline;
   var tone = ruleEvaluable > 0 ? (transport.live || state.mode !== "CURRENT" ? "ok" : "warn") : "bad";
@@ -852,13 +858,20 @@ function buildUnevaluableDiagnostics(rows) {
 function renderBanner(mode) {
   var banners = el("banners");
   banners.textContent = "";
+  if (state.demoNotice && mode === "CURRENT") {
+    var demo = document.createElement("div");
+    demo.className = "banner warn";
+    demo.textContent = state.demoNotice;
+    banners.appendChild(demo);
+  }
   if (mode === "FROZEN") {
     var b = document.createElement("div");
     b.className = "banner warn";
-    b.textContent = "FROZEN \u2014 pre-computed research; live discovery unavailable on this deployment.";
+    b.textContent = state.demoNotice
+      ? "FROZEN \u2014 real historical research cases. The guided synthetic rows exist only on the Current screen."
+      : "FROZEN \u2014 pre-computed research; live discovery unavailable on this deployment.";
     banners.appendChild(b);
   }
-  // In live mode (or empty string), no banner — clean interface for Railway
 }
 
 function renderTriageFilters(rows) {
@@ -1122,6 +1135,14 @@ async function buildDetail(symbol) {
     title.textContent += " \u2014 " + id.contract.long_name;
   }
 
+  if (state.demoNotice) {
+    var demoNotice = document.createElement("div");
+    demoNotice.className = "banner warn";
+    demoNotice.style.margin = "10px 16px";
+    demoNotice.textContent = state.demoNotice;
+    body.appendChild(demoNotice);
+  }
+
   body.appendChild(detailSection("HEADER"));
   body.appendChild(detailGrid([
     fieldLine("Symbol", id.symbol),
@@ -1256,6 +1277,22 @@ function startAutoRefresh() {
   el("auto-refresh").checked = true;
 }
 
+async function loadMeta() {
+  try {
+    var meta = await getJSON("/api/meta");
+    state.demoNotice = meta.demo_notice || null;
+    if (state.demoNotice) {
+      var liveBtn = el("btn-mode-live");
+      if (liveBtn) {
+        liveBtn.textContent = "Demo";
+        liveBtn.title = "Guided synthetic demo: eight fictional tickers; not market data.";
+      }
+    }
+  } catch (e) {
+    // Meta is presentation context only; never block the scanner on it.
+  }
+}
+
 async function loadScanner() {
   setStatus("Loading scanner...");
   var pct = Date.now();
@@ -1309,10 +1346,13 @@ async function loadScanner() {
     renderHead();
     renderRows(state.filteredRows);
     updateModeUI("CURRENT");
-    renderBanner("");
+    renderBanner("CURRENT");
     startNewsFeed();
     resetRefreshTimer();
-    setStatus(state.rows.length + " candidates [LIVE] \u00b7 " + (Date.now() - pct) + "ms");
+    setStatus(
+      state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
+      + (Date.now() - pct) + "ms"
+    );
     startAutoRefresh();
     el("auto-refresh").checked = true;
   } else {
@@ -1368,7 +1408,10 @@ async function loadLiveScanner() {
         renderBanner("CURRENT");
         startNewsFeed();
         resetRefreshTimer();
-        setStatus(state.rows.length + " candidates [LIVE] \u00b7 " + (Date.now() - pct) + "ms");
+        setStatus(
+          state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
+          + (Date.now() - pct) + "ms"
+        );
         startAutoRefresh();
         return;
       }
@@ -1462,9 +1505,10 @@ function renderRefreshClock() {
       var disc = cadence.discovery;
       var cap = disc.target_screen_cap || disc.current_screen_cap;
       if (cap) bits.push((disc.candidate_count || 0) + "/" + cap + " screen");
-      if (disc.estimated_full_sweep_minutes) {
+      if (disc.estimated_full_sweep_minutes && !state.demoNotice) {
         bits.push("~ " + disc.estimated_full_sweep_minutes + "m IBKR sweep");
       }
+      if (state.demoNotice) bits.push("synthetic cohort");
     }
   }
   var line = bits.join(" \u00b7 ");
@@ -1505,6 +1549,15 @@ function renderProviderBar(caps) {
   var bar = el("provider-bar");
   if (!bar) return;
   bar.textContent = "";
+  if (state.demoNotice) {
+    var demoBtn = document.createElement("button");
+    demoBtn.type = "button";
+    demoBtn.className = "providers-btn";
+    demoBtn.textContent = "Synthetic providers";
+    demoBtn.title = "Guided demo: deterministic synthetic market, news, borrow and SEC data. No live provider is contacted.";
+    bar.appendChild(demoBtn);
+    return;
+  }
 
   var providers = caps.providers || {};
   var entries = ["IBKR", "Finviz Elite", "NewsAPI", "Finnhub", "SEC_EDGAR", "Finnhub News"];
@@ -1845,7 +1898,9 @@ function exportCsvDownload() {
     var rec = scannerCsvRecord(row);
     lines.push(cols.map(function (c) { return csvEscape(rec[c]); }).join(","));
   });
-  var stem = "scanner-" + (state.mode === "CURRENT" ? "live" : "frozen") + "-" + exportTimestamp();
+  var stem = "scanner-" + (
+    state.mode === "CURRENT" ? (state.demoNotice ? "demo" : "live") : "frozen"
+  ) + "-" + exportTimestamp();
   downloadBlob(stem + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
   var msg = "Downloaded CSV (" + rows.length + " row(s).";
   setStatus(msg);
@@ -1942,8 +1997,13 @@ function init() {
     });
   });
 
-  // Start with frozen (instant), then auto-discover live
-  loadScanner();
+  // Start with frozen (instant), then auto-discover live. Meta is fetched first so
+  // the guided demo banner and labels are correct before the first render.
+  loadMeta().then(function () {
+    loadScanner();
+    loadProviderStatus();
+    loadCadenceStatus();
+  });
   setupNewsFeedToggles();
   setupNewsPanelControls();
   var showNewsBtn = el("btn-show-news-panel");
@@ -1956,8 +2016,6 @@ function init() {
   if (exportSnapBtn) exportSnapBtn.addEventListener("click", exportSnapshot);
   var exportCsvBtn = el("btn-export-csv");
   if (exportCsvBtn) exportCsvBtn.addEventListener("click", exportCsvDownload);
-  loadProviderStatus();
-  loadCadenceStatus();
 }
 
 document.addEventListener("DOMContentLoaded", init);

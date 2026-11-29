@@ -24,7 +24,7 @@ def test_phase_1i_required_documentation_exists_and_states_objective_boundaries(
 def test_phase_1i_public_docs_name_compatibility_fixture_and_analytics_exclusions():
     paths = [
         ROOT / "README.md",
-        ROOT / "docs/architecture.md",
+        ROOT / "docs/ARCHITECTURE.md",
         ROOT / "docs/adapter-contract.md",
         ROOT / "docs/observation-contract.md",
         ROOT / "docs/field-semantics.md",

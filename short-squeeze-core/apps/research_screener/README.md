@@ -10,12 +10,20 @@ Launch from `short-squeeze-core/` (repository package root):
 python -m apps.research_screener --mode FROZEN_DEMO --no-browser
 ```
 
-Open `http://127.0.0.1:8787/`. Use
+To populate the current screen with the deterministic guided synthetic demo:
+
+```bash
+python -m apps.research_screener --mode FROZEN_DEMO --guided-demo --no-browser
+```
+
+Open `http://127.0.0.1:8787/` (Scanner) or `http://127.0.0.1:8787/advanced`
+(Research workspace). Use
 `python -m apps.research_screener.config doctor --json` to validate provider
 configuration without exposing values.
 
 Documentation:
 
 - [Getting Started](../../docs/getting-started.md)
+- [Guided synthetic demo](../../docs/GUIDED_DEMO.md)
 - [Documentation index](../../docs/README.md)
 - Package [README](../../README.md)
