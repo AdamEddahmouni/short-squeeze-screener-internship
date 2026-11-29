@@ -1947,7 +1947,11 @@ function setupNewsPanelControls() {
     if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
     if (mode === "collapsed") {
       var showBtn = el("btn-show-news-panel");
-      if (showBtn) showBtn.focus();
+      if (showBtn) {
+        // A pointer hide should not scroll the page to the restore control.
+        if (e.detail > 0) showBtn.focus({ preventScroll: true });
+        else showBtn.focus();
+      }
     } else if (menuBtn) {
       menuBtn.focus();
     }
