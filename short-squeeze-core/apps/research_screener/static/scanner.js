@@ -1759,7 +1759,15 @@ function renderNewsFeed(headlines) {
     row.className = "news-feed-item";
     if (item.url) {
       row.style.cursor = "pointer";
+      row.tabIndex = 0;
+      row.setAttribute("role", "link");
       row.addEventListener("click", function () { window.open(item.url, "_blank"); });
+      row.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          window.open(item.url, "_blank");
+        }
+      });
     }
 
     // Symbol badge
