@@ -37,3 +37,12 @@ def test_browser_fetch_attaches_csrf_tokens_for_mutations():
 
     assert "ensureCsrfToken" in shared
     assert 'headers.set("X-CSRF-Token", token)' in shared
+
+
+def test_csv_download_keeps_the_object_url_alive():
+    shared = (ROOT / "apps" / "research_screener" / "static" / "shared.js").read_text(
+        encoding="utf-8"
+    )
+
+    assert "document.body.appendChild(anchor)" in shared
+    assert "setTimeout(() => URL.revokeObjectURL(url), 1000)" in shared

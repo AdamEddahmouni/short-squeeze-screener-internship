@@ -151,8 +151,11 @@ function downloadBlob(filename, content, mimeType) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  // Revoking synchronously can leave Chromium with an empty download.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function exportTimestamp() {
