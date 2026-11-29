@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -32,3 +33,39 @@ jobs:
 
       - name: Run offline product suite
         run: make test
+
+  browser-smoke:
+    name: Browser smoke (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: short-squeeze-core
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: short-squeeze-core/pyproject.toml
+
+      - name: Install package and browser dependencies
+        run: |
+          python -m pip install -e ".[test,browser]"
+          python -m playwright install --with-deps chromium
+
+      - name: Run browser smoke
+        run: |
+          set +e
+          make test-browser > browser-smoke.log 2>&1
+          status=$?
+          tail -100 browser-smoke.log
+          if [ "$status" -ne 0 ]; then
+            tail -30 browser-smoke.log | while IFS= read -r line; do
+              echo "::error title=Browser smoke failure::$line"
+            done
+          fi
+          exit "$status"

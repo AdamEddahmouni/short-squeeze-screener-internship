@@ -154,6 +154,18 @@ def get_json(base, path):
         return response.status, json.loads(response.read())
 
 
+def test_security_headers_are_present(api_server):
+    with urlopen(api_server + "/", timeout=30) as response:
+        headers = response.headers
+        csp = headers.get("Content-Security-Policy", "")
+        assert "default-src 'self'" in csp
+        assert "script-src 'self'" in csp
+        assert "style-src 'self' 'unsafe-inline'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert headers.get("Referrer-Policy") == "no-referrer"
+        assert "camera=()" in headers.get("Permissions-Policy", "")
+
+
 def test_health_readiness_methodology_and_manifest_routes_are_versioned(api_server):
     for path in (
         "/health",
@@ -234,7 +246,12 @@ def test_cloud_capability_report_never_claims_local_ibkr_connected(tmp_path, mon
         assert frozen["data"]["source_kind"] == "SANITIZED_AGGREGATE"
         assert frozen["data"]["row_count"] == 13
 
-        request = Request(base + "/api/export?mode=FROZEN_RESEARCH", method="POST")
+        _, csrf = get_json(base, "/api/csrf-token")
+        request = Request(
+            base + "/api/export?mode=FROZEN_RESEARCH",
+            method="POST",
+            headers={"X-CSRF-Token": csrf["csrf_token"]},
+        )
         with urlopen(request, timeout=30) as response:
             exported = json.loads(response.read())
         assert exported["row_count"] == 13

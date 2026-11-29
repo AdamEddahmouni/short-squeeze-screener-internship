@@ -39,8 +39,8 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 CSRF_TOKEN_COOKIE = "squeeze_csrf"
 CSRF_TOKEN_HEADER = "X-CSRF-Token"
 
-# Opt-in security gates. Defaults keep the current public Railway URL usable
-# without new secrets; enable explicitly in hardened deployments.
+# Security gates. CLOUD_PROVIDER_MODE enables CSRF by default; an explicit
+# CSRF_PROTECTION=0 is the only opt-out. LOCK_SENSITIVE_API remains opt-in.
 # CSRF_PROTECTION=1  → enforce CSRF on state-changing methods
 # LOCK_SENSITIVE_API=1 → reject unauthenticated log/export/admin routes
 SENSITIVE_API_PREFIXES = (
@@ -53,8 +53,31 @@ SENSITIVE_API_PREFIXES = (
 
 RATE_LIMIT_WINDOW_S = 60
 RATE_LIMIT_MAX_REQUESTS = 300
+PUBLIC_DEMO_ENV = "SQUEEZE_PUBLIC_DEMO"
+PUBLIC_DEMO_RATE_LIMIT_MAX_REQUESTS = 120
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
 
 request_log = logging.getLogger("squeeze.screener.request")
+
+
+def public_demo_enabled() -> bool:
+    """True when the process is intentionally exposed as a read-only demo."""
+    return os.environ.get(PUBLIC_DEMO_ENV, "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -76,18 +99,28 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     export_dir: Path = Path(".")
 
     _rate_map: dict[str, list[float]] = {}
+    _rate_lock = threading.Lock()
     _csrf_token: str = secrets.token_hex(32)
     _req_counter: int = 0
 
     # -------------------------------------------------------------- plumbing
 
     @classmethod
-    def _check_rate(cls, client_ip: str) -> bool:
+    def _check_rate(
+        cls, client_ip: str, limit: int = RATE_LIMIT_MAX_REQUESTS
+    ) -> bool:
         now = time.monotonic()
-        window = cls._rate_map.setdefault(client_ip, [])
-        window[:] = [t for t in window if now - t < RATE_LIMIT_WINDOW_S]
-        window.append(now)
-        return len(window) <= RATE_LIMIT_MAX_REQUESTS
+        with cls._rate_lock:
+            # Bound the per-IP map on a long-running public demo. Entries that
+            # have not been seen for a full window carry no useful state.
+            if len(cls._rate_map) > 2048:
+                for key, stamps in list(cls._rate_map.items()):
+                    if not stamps or now - stamps[-1] >= RATE_LIMIT_WINDOW_S:
+                        cls._rate_map.pop(key, None)
+            window = cls._rate_map.setdefault(client_ip, [])
+            window[:] = [t for t in window if now - t < RATE_LIMIT_WINDOW_S]
+            window.append(now)
+            return len(window) <= limit
 
     @classmethod
     def csrf_token(cls) -> str:
@@ -125,10 +158,16 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     def _env_flag(name: str) -> bool:
         return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
-    @classmethod
-    def _csrf_protection_enabled(cls) -> bool:
-        """CSRF is opt-in via CSRF_PROTECTION (default off keeps Railway usable)."""
-        return cls._env_flag("CSRF_PROTECTION")
+    def _csrf_protection_enabled(self) -> bool:
+        """Cloud provider mode defaults on; an explicit value is authoritative."""
+        raw = os.environ.get("CSRF_PROTECTION")
+        if raw is not None and raw.strip():
+            return self._env_flag("CSRF_PROTECTION")
+        return self._deployment_mode_str() == "CLOUD_PROVIDER_MODE"
+
+    def _is_secure_request(self) -> bool:
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0]
+        return proto.strip().lower() == "https"
 
     @classmethod
     def _sensitive_api_locked(cls) -> bool:
@@ -144,6 +183,23 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     def _is_cloud_mode(self) -> bool:
         return self._deployment_mode_str() != "LOCAL_FULL"
 
+    def _public_demo(self) -> bool:
+        server = getattr(self, "server", None)
+        flag = getattr(server, "public_demo", None) if server is not None else None
+        return bool(flag) if flag is not None else public_demo_enabled()
+
+    def _security_headers(self) -> None:
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        forwarded_proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0]
+        if forwarded_proto.strip().lower() == "https":
+            self.send_header(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+
     def _cookie_value(self, name: str) -> str | None:
         raw = self.headers.get("Cookie") or ""
         for part in raw.split(";"):
@@ -156,6 +212,10 @@ class ScreenerHandler(BaseHTTPRequestHandler):
         return None
 
     def _sensitive_route_allowed(self, route: str, method: str) -> bool:
+        # The public demo has no operator session, so logs, archives, collectors,
+        # and server-side exports are never available there.
+        if self._public_demo():
+            return False
         if not self._sensitive_api_locked():
             return True
         # LOCAL_FULL remains open when locked; cloud requires a matching CSRF pair.
@@ -170,7 +230,9 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     def _is_sensitive_route(self, route: str) -> bool:
         if route in ("/api/export", "/api/live/clear", "/api/logs/rotate", "/api/logs"):
             return True
-        return route.startswith("/api/logs/") or route.startswith("/api/collectors/")
+        return route.startswith(
+            ("/api/logs/", "/api/collectors/", "/api/phase-3d/")
+        )
 
     def _reject_if_sensitive_locked(self, route: str, method: str) -> bool:
         """Return True when the request was rejected (caller should return)."""
@@ -197,6 +259,7 @@ class ScreenerHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self._security_headers()
         self.send_header("X-Request-ID", self._request_id())
         self.end_headers()
         self.wfile.write(body)
@@ -229,8 +292,16 @@ class ScreenerHandler(BaseHTTPRequestHandler):
     def _gateway_check(self, method: str) -> bool:
         """Returns True if the request passes all gateway checks."""
         client_ip = self.client_address[0]
-        if not self._check_rate(client_ip):
+        limit = (
+            PUBLIC_DEMO_RATE_LIMIT_MAX_REQUESTS
+            if self._public_demo()
+            else RATE_LIMIT_MAX_REQUESTS
+        )
+        if not self._check_rate(client_ip, limit):
             self._error(429, "Too many requests. Retry after " + str(RATE_LIMIT_WINDOW_S) + " seconds.")
+            return False
+        if self._public_demo() and method.upper() not in ("GET", "HEAD", "OPTIONS"):
+            self._error(403, "Public demo is read-only. Mutations are disabled.")
             return False
         if not self._check_csrf(method):
             self._error(403, "CSRF token missing or invalid.")
@@ -308,14 +379,18 @@ class ScreenerHandler(BaseHTTPRequestHandler):
             self._json(self._provider_capabilities(self._deployment_mode_str()))
         elif route == "/api/csrf-token":
             token = self.csrf_token()
+            protection = self._csrf_protection_enabled()
             body = json.dumps({
                 "csrf_token": token,
                 "header": CSRF_TOKEN_HEADER,
                 "cookie": CSRF_TOKEN_COOKIE,
-                "csrf_protection": self._csrf_protection_enabled(),
+                "csrf_protection": protection,
                 "note": (
-                    "CSRF enforcement is off by default. Set CSRF_PROTECTION=1 to "
-                    "require this token on state-changing requests."
+                    "CSRF enforcement is on by default in CLOUD_PROVIDER_MODE. "
+                    "Set CSRF_PROTECTION=0 only for a deliberate opt-out."
+                    if protection else
+                    "CSRF enforcement is off in this mode. Set CSRF_PROTECTION=1 "
+                    "to require this token on state-changing requests."
                 ),
             }).encode("utf-8")
             self.send_response(200)
@@ -324,11 +399,14 @@ class ScreenerHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
+            self._security_headers()
             self.send_header("X-Request-ID", self._request_id())
-            self.send_header(
-                "Set-Cookie",
-                f"{CSRF_TOKEN_COOKIE}={token}; Path=/; SameSite=Strict; HttpOnly",
+            cookie = (
+                f"{CSRF_TOKEN_COOKIE}={token}; Path=/; SameSite=Strict; HttpOnly"
             )
+            if self._is_secure_request():
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(body)
         elif route == "/api/coverage":
@@ -618,6 +696,8 @@ class ScreenerHandler(BaseHTTPRequestHandler):
                     "modes": [str(mode) for mode in snapshot_module.Mode],
                     "guided_demo": bool(_notice),
                     "demo_notice": _notice,
+                    "public_demo": self._public_demo(),
+                    "read_only": self._public_demo(),
                     "predictive_validation": "NOT_COMPLETED",
                     "export_dir": self.export_dir.name,
                 }
@@ -1314,8 +1394,11 @@ class ScreenerHandler(BaseHTTPRequestHandler):
         if mode == "CURRENT":
             payload = snapshot_module.current_snapshot(
                 self._symbols(query),
-                refresh=(query.get("refresh") or ["false"])[0].lower()
-                in ("1", "true", "yes"),
+                refresh=(
+                    not self._public_demo()
+                    and (query.get("refresh") or ["false"])[0].lower()
+                    in ("1", "true", "yes")
+                ),
             )
         else:
             payload = self._frozen_snapshot()
@@ -1453,6 +1536,7 @@ class ScreenerHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self._security_headers()
         self.send_header("X-Request-ID", self._request_id())
         self.end_headers()
         self.wfile.write(body)
@@ -1519,10 +1603,17 @@ class ScreenerServer(ThreadingHTTPServer):
         *,
         verbose: bool = False,
         mode: DeploymentMode = DeploymentMode.LOCAL_FULL,
+        public_demo: bool = False,
     ) -> None:
         host, _port = address
-        # Allow 0.0.0.0 in CLOUD_PROVIDER_MODE (cloud deployments) or in
-        # LOCAL_FULL when HOST=0.0.0.0 is explicitly set (Docker compose).
+        if public_demo and mode is not DeploymentMode.FROZEN_DEMO:
+            raise ValueError(
+                "SQUEEZE_PUBLIC_DEMO requires FROZEN_DEMO; refusing to expose a "
+                "provider-capable process as a public demo"
+            )
+        # Allow 0.0.0.0 in CLOUD_PROVIDER_MODE (cloud deployments), in
+        # LOCAL_FULL when HOST=0.0.0.0 is explicitly set (Docker compose), or
+        # for the read-only public demo.
         _docker_local = (
             host == "0.0.0.0"
             and mode is DeploymentMode.LOCAL_FULL
@@ -1532,17 +1623,20 @@ class ScreenerServer(ThreadingHTTPServer):
         from .guided_demo import guided_demo_enabled
 
         _guided = host == "0.0.0.0" and guided_demo_enabled()
+        _public = host == "0.0.0.0" and public_demo
         if (
             host not in ("127.0.0.1", "localhost")
             and not _cloud
             and not _docker_local
             and not _guided
+            and not _public
         ):
             raise ValueError(
                 f"refusing to bind {host!r} outside explicit CLOUD_PROVIDER_MODE"
             )
         self.verbose = verbose
         self.deployment_mode = mode
+        self.public_demo = public_demo
         super().__init__(address, handler)
 
 
@@ -1567,18 +1661,32 @@ def build_server(
     verbose: bool = False,
     host: str = HOST,
     deployment_mode: str | DeploymentMode = DeploymentMode.LOCAL_FULL,
+    public_demo: bool | None = None,
 ) -> ScreenerServer:
     mode = (
         deployment_mode
         if isinstance(deployment_mode, DeploymentMode)
         else parse_deployment_mode(deployment_mode)
     )
+    if public_demo is None:
+        public_demo = public_demo_enabled()
+    if public_demo and mode is not DeploymentMode.FROZEN_DEMO:
+        raise ValueError(
+            "SQUEEZE_PUBLIC_DEMO requires FROZEN_DEMO; refusing to expose a "
+            "provider-capable process as a public demo"
+        )
     handler = type(
         "BoundScreenerHandler",
         (ScreenerHandler,),
         {"export_dir": Path(export_dir) if export_dir else default_export_dir()},
     )
-    return ScreenerServer((host, port), handler, verbose=verbose, mode=mode)
+    return ScreenerServer(
+        (host, port),
+        handler,
+        verbose=verbose,
+        mode=mode,
+        public_demo=bool(public_demo),
+    )
 
 
 __all__ = [
@@ -1590,4 +1698,5 @@ __all__ = [
     "build_server",
     "default_export_dir",
     "find_free_port",
+    "public_demo_enabled",
 ]

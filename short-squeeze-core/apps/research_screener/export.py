@@ -118,6 +118,18 @@ CSV_COLUMNS = (
 )
 
 
+#: Spreadsheet programs can evaluate a cell that starts with one of these.
+#: Provider headlines and other free-text fields must be inert on open.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formulas without changing numeric values."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
 class CredentialInExportError(RuntimeError):
     """A key that looks credential-bearing reached the exporter."""
 
@@ -214,7 +226,12 @@ def csv_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             reason_key = f"{name}_missing_reason"
             if reason_key in CSV_COLUMNS:
                 record[reason_key] = field.get("missing_reason") or ""
-        out.append({column: record.get(column, "") for column in CSV_COLUMNS})
+        out.append(
+            {
+                column: _csv_safe_cell(record.get(column, ""))
+                for column in CSV_COLUMNS
+            }
+        )
     return out
 
 

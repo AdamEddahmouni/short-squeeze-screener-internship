@@ -88,6 +88,17 @@ def test_scanner_has_export_buttons():
     assert "/api/export" in js
 
 
+def test_scanner_csv_export_matches_the_visible_rows_and_order():
+    script = (APP_STATIC / "scanner.js").read_text(encoding="utf-8")
+    start = script.index("function exportCsvDownload()")
+    end = script.index("\n}", start) + 2
+    block = script[start:end]
+    assert "sortRows(state.filteredRows" in block
+    assert '"# rows="' in block
+    assert '"# sort="' in block
+    assert '"# filters="' in block
+
+
 def test_scanner_has_detail_drawer_elements():
     html = (APP_STATIC / "scanner.html").read_text(encoding="utf-8")
     assert "detail-overlay" in html

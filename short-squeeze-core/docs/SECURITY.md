@@ -24,21 +24,50 @@ Public API errors and release tools omit secret values, private absolute paths,
 tracebacks, and personal identifiers. The release audit reports category, relative
 path, line number, and counts while withholding matched content.
 
-## Opt-in API hardening (default off)
+## API hardening
 
-These flags keep a public demo URL usable until operators intentionally enable
-them. Set via process environment or platform secrets (see `.env.example`).
+Cloud provider mode enforces CSRF by default. Set `CSRF_PROTECTION=0` only for
+a deliberate opt-out; local mode defaults off. `LOCK_SENSITIVE_API` remains
+opt-in. Set flags via process environment or platform secrets (see
+`.env.example`).
 
 | Variable | Default | Effect |
 |---|---|---|
-| `CSRF_PROTECTION` | off | When `1`/`true`, state-changing requests require `X-CSRF-Token` matching the `squeeze_csrf` cookie from `GET /api/csrf-token` |
+| `CSRF_PROTECTION` | cloud: on; local: off | State-changing requests require `X-CSRF-Token` matching the `squeeze_csrf` cookie from `GET /api/csrf-token` |
 | `LOCK_SENSITIVE_API` | off | When `1`/`true`, cloud mode rejects unauthenticated `/api/export`, `/api/logs/*`, and `/api/collectors/*` unless a valid CSRF cookie/header pair is present. `LOCAL_FULL` remains open |
 
 If a CSRF cookie is already present, mutating requests validate it even when
 `CSRF_PROTECTION` is off (soft-gate for local UI adoption without redeploy secrets).
 
-Enable only after clients can obtain and send the token pair. Recipe:
+Clients must fetch the token pair before mutating in cloud mode. Recipe:
 [how-to-guides.md](how-to-guides.md#enable-optional-security-locks).
+
+## Public demo profile (read-only)
+
+Use `SQUEEZE_PUBLIC_DEMO=1` for a credential-free public demonstration. It
+requires `FROZEN_DEMO` and fails closed in any provider-capable mode.
+
+```bash
+SQUEEZE_APP_MODE=FROZEN_DEMO \
+GUIDED_DEMO=1 \
+SQUEEZE_PUBLIC_DEMO=1 \
+HOST=0.0.0.0 \
+PORT=8080 \
+python -m apps.research_screener --no-browser
+```
+
+The profile rejects every POST/PUT/PATCH/DELETE request, blocks
+`/api/export`, `/api/logs/*`, `/api/collectors/*`, and `/api/phase-3d/*`,
+ignores `refresh=true` on read routes, skips live bootstrap and collectors, and
+applies a stricter 120-request-per-minute, per-IP cap. Do not set provider
+credentials on the demo service; the mode check prevents them from being used.
+
+The server sends a same-origin Content-Security-Policy (scripts are restricted;
+inline style attributes remain allowed for the existing UI), `Referrer-Policy`,
+`Permissions-Policy`, and HSTS when the request arrives over HTTPS. The public
+demo should still be placed behind a platform TLS terminator and, if it is
+embedded in a portfolio, given a scoped `frame-ancestors` policy rather than
+removing the default frame protection.
 
 ## Deploy mirror integrity
 

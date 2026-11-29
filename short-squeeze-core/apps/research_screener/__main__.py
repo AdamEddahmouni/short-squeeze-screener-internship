@@ -16,7 +16,14 @@ from .config import resolve_application_config
 from .paths import FrozenLayout
 from .live_providers import configure_application
 from .providers import provider_health
-from .server import DEFAULT_PORT, HOST, build_server, default_export_dir, find_free_port
+from .server import (
+    DEFAULT_PORT,
+    HOST,
+    build_server,
+    default_export_dir,
+    find_free_port,
+    public_demo_enabled,
+)
 
 
 def _cloud_bootstrap_symbols() -> list[str]:
@@ -240,9 +247,22 @@ def main(argv: list[str] | None = None) -> int:
         config_file=args.config,
         private_file=private_file,
     )
+    public_demo = public_demo_enabled()
+    if public_demo and application_config.deployment.mode is not DeploymentMode.FROZEN_DEMO:
+        print(
+            "SQUEEZE_PUBLIC_DEMO=1 requires FROZEN_DEMO. The public profile is "
+            "read-only and must never start with provider credentials or a live "
+            "session."
+        )
+        return 2
+    public_demo_host = (
+        os.environ.get("HOST", application_config.deployment.host)
+        if public_demo
+        else application_config.deployment.host
+    )
     runtime_config = RuntimeConfig(
         mode=application_config.deployment.mode,
-        host=application_config.deployment.host,
+        host=public_demo_host,
         port=application_config.deployment.port,
         load_private=application_config.deployment.mode is DeploymentMode.LOCAL_FULL,
         enable_local_ibkr=application_config.providers.ibkr.enabled,
@@ -304,6 +324,11 @@ def main(argv: list[str] | None = None) -> int:
             "  Guided synthetic demo     : ENABLED — 8 fictional tickers "
             "(DEMO1–DEMO8); no live provider or account is contacted"
         )
+    if public_demo:
+        print(
+            "  Public demo               : READ-ONLY — mutations, logs, "
+            "collectors, and server-side exports are disabled"
+        )
 
     if not frozen_ok:
         print(
@@ -331,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         verbose=args.verbose,
         host=runtime_config.host,
         deployment_mode=runtime_config.mode,
+        public_demo=public_demo,
     )
     display_host = HOST if runtime_config.host == "0.0.0.0" else runtime_config.host
     url = f"http://{display_host}:{port}/"
@@ -348,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     # data on the very first page load instead of an empty screen, and
     # starts the auto-refresh loop so providers keep feeding data through
     # without any manual interaction — essential for demonstrations.
-    if not args.check and not guided:
+    if not args.check and not guided and not public_demo:
         from . import session_state as _ss
         _session = _ss.get_session()
         _boot = threading.Thread(

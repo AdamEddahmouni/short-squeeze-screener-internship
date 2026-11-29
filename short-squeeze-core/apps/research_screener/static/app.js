@@ -19,6 +19,7 @@ const state = {
   summary: null,
   comparisonRows: [],
   demoNotice: null,
+  publicDemo: false,
 };
 
 /* ------------------------------------------------------------------ fetching */
@@ -199,6 +200,8 @@ async function loadMeta() {
   try {
     const meta = await getJSON("/api/meta");
     state.demoNotice = meta.demo_notice || null;
+    state.publicDemo = !!(meta && meta.public_demo);
+    applyPublicDemoMode(meta);
   } catch (error) {
     // Presentation context only; never block the dashboard on it.
   }
@@ -438,6 +441,10 @@ function renderProfileCriteria() {
 }
 
 async function runDiscovery() {
+  if (state.publicDemo) {
+    setStatus("Discovery is disabled in the public demo.", true);
+    return;
+  }
   setStatus("Running provider discovery…");
   try {
     const params = new URLSearchParams({ profile: el("discovery-profile").value });
@@ -457,6 +464,11 @@ async function runDiscovery() {
 }
 
 async function refreshNow() {
+  if (state.publicDemo) {
+    await loadScreener();
+    await loadHealth();
+    return;
+  }
   setStatus("Refreshing current evidence…");
   try {
     await getJSON("/api/live/refresh", { method: "POST" });
@@ -469,6 +481,10 @@ async function refreshNow() {
 }
 
 async function setAutoRefresh(enabled) {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   try {
     const params = new URLSearchParams({ enabled: enabled ? "true" : "false" });
     state.summary = await getJSON(`/api/live/auto?${params.toString()}`, { method: "POST" });
@@ -1299,6 +1315,10 @@ async function loadResearchSummary() {
 /* -------------------------------------------------------------------- export */
 
 async function doExport() {
+  if (state.publicDemo) {
+    setStatus("Server-side export is disabled in the public demo. Use Export CSV.", true);
+    return;
+  }
   setStatus("Exporting…");
   const params = new URLSearchParams({ mode: state.mode });
   try {
@@ -1309,14 +1329,48 @@ async function doExport() {
   }
 }
 
+function activeAppFilterSummary() {
+  const map = {
+    detection: "filter-detection",
+    market_mode: "filter-market-mode",
+    freshness: "filter-freshness",
+    profile: "filter-profile",
+    min_price: "filter-min-price",
+    max_price: "filter-max-price",
+    min_change: "filter-min-change",
+    min_relvol: "filter-min-relvol",
+    min_pass: "filter-min-pass",
+    max_unknown: "filter-max-unknown",
+    min_coverage: "filter-min-coverage",
+  };
+  const parts = [];
+  Object.entries(map).forEach(([name, id]) => {
+    const node = el(id);
+    if (node && node.value) parts.push(`${name}=${node.value}`);
+  });
+  const symbol = el("filter-symbol");
+  if (symbol && symbol.value.trim()) parts.push(`symbol=${symbol.value.trim()}`);
+  return parts.length ? parts.join(" | ") : "none";
+}
+
 function doExportCsv() {
   if (!state.rows.length) {
     setStatus("No rows to export.", true);
     return;
   }
+  const sort = el("sort-key").value || "default";
+  const direction = sort === "default" ? "" : (el("sort-desc").checked ? " desc" : " asc");
+  const meta = [
+    `# exported_at=${new Date().toISOString()}`,
+    `# mode=${state.mode}`,
+    `# rows=${state.rows.length}`,
+    `# sort=${sort}${direction}`,
+    `# filters=${activeAppFilterSummary()}`,
+  ];
+  const lines = meta.map(csvEscape).concat([researchRowsToCsv(state.rows)]);
   const stem = `research-screener-${state.mode.toLowerCase()}-${exportTimestamp()}`;
-  downloadBlob(stem + ".csv", researchRowsToCsv(state.rows), "text/csv;charset=utf-8");
-  setStatus(`Downloaded CSV (${state.rows.length} row(s).`);
+  downloadBlob(stem + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
+  setStatus(`Downloaded filtered CSV (${state.rows.length} row(s).`);
 }
 
 /* ---------------------------------------------------------------------- wire */

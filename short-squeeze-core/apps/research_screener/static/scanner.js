@@ -11,6 +11,7 @@ const state = {
   sortDesc: false,
   mode: "FROZEN",
   demoNotice: null,
+  publicDemo: false,
   triageFilter: "",
   blockerFilter: null,
   blockerOpen: false,
@@ -1332,6 +1333,10 @@ async function loadAndRender(url, mode) {
 }
 
 function startAutoRefresh() {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
   state.autoTimer = setInterval(function () {
     if (state.mode === "CURRENT") {
@@ -1345,6 +1350,8 @@ async function loadMeta() {
   try {
     var meta = await getJSON("/api/meta");
     state.demoNotice = meta.demo_notice || null;
+    state.publicDemo = !!(meta && meta.public_demo);
+    applyPublicDemoMode(meta);
     if (state.demoNotice) {
       var liveBtn = el("btn-mode-live");
       if (liveBtn) {
@@ -1364,13 +1371,30 @@ async function loadScanner() {
   // 1. Render frozen instantly so the page isn't blank — but DON'T show the frozen banner
   var frozenPromise = loadAndRender("/api/screener?mode=FROZEN_RESEARCH", "FROZEN");
 
-  // 2. In parallel, run live discovery — this populates the session asynchronously
+  // 2. In parallel, read the current screen. A public demo must not trigger
+  // discovery or provider refreshes; its guided session is already populated.
   var livePromise = (async function () {
+    if (state.publicDemo) {
+      // The guided session is already populated at startup. Read it, but never
+      // trigger discovery or a provider refresh from a public demo.
+      try {
+        var publicResp = await fetch("/api/screener?mode=CURRENT");
+        if (publicResp.ok) {
+          var publicLive = await publicResp.json();
+          if (publicLive && publicLive.rows && publicLive.rows.length) {
+            return { ok: true, data: publicLive };
+          }
+        }
+      } catch (publicError) {
+        // Fall through to the frozen surface below.
+      }
+      return { ok: false, reason: "public demo is read-only" };
+    }
     try {
-      var discResp = await fetch("/api/discovery/refresh", { method: "POST" });
-      var discData = await discResp.json().catch(function(){ return {}; });
+      var discData = await getJSON("/api/discovery/refresh", { method: "POST" })
+        .catch(function(){ return {}; });
       if (discData.discovered && discData.discovered > 0) {
-        await fetch("/api/live/refresh", { method: "POST" });
+        await getJSON("/api/live/refresh", { method: "POST" });
       }
       var controller = new AbortController();
       var timeout = setTimeout(function () { controller.abort(); }, 15000);
@@ -1391,7 +1415,11 @@ async function loadScanner() {
   // 3. Wait for frozen to render first so user sees data instantly
   var frozenPayload = await frozenPromise;
   if (frozenPayload) {
-    setStatus("Frozen ready \u00b7 discovering live candidates...");
+    setStatus(
+      state.publicDemo
+        ? "Frozen ready \u00b7 public demo is read-only"
+        : "Frozen ready \u00b7 discovering live candidates..."
+    );
     resetRefreshTimer();
   } else {
     setStatus("Awaiting data...", true);
@@ -1417,8 +1445,10 @@ async function loadScanner() {
       state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
       + (Date.now() - pct) + "ms"
     );
-    startAutoRefresh();
-    el("auto-refresh").checked = true;
+    if (!state.publicDemo) {
+      startAutoRefresh();
+      el("auto-refresh").checked = true;
+    }
   } else {
     // Live didn't produce rows — keep frozen visible with a clean banner
     if (frozenPayload) {
@@ -1434,6 +1464,10 @@ async function loadScanner() {
 }
 
 async function refreshNow() {
+  if (state.publicDemo) {
+    loadScanner();
+    return;
+  }
   if (state.mode === "CURRENT") {
     refreshLive();
   } else {
@@ -1445,8 +1479,8 @@ async function refreshNow() {
 async function refreshLive() {
   setStatus("Discovering + refreshing live evidence...");
   try {
-    await fetch("/api/discovery/refresh", { method: "POST" });
-    await fetch("/api/live/refresh", { method: "POST" });
+    await getJSON("/api/discovery/refresh", { method: "POST" });
+    await getJSON("/api/live/refresh", { method: "POST" });
   } catch (e) {
     // Continue anyway
   }
@@ -1532,6 +1566,10 @@ function switchMode(mode) {
 }
 
 async function setAutoRefresh(enabled) {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   try {
     var params = new URLSearchParams({ enabled: enabled ? "true" : "false" });
     await getJSON("/api/live/auto?" + params.toString(), { method: "POST" });
@@ -2000,8 +2038,25 @@ function scannerCsvRecord(row) {
   };
 }
 
+function activeFilterSummary() {
+  var ids = [
+    "filter-classification", "filter-symbol", "filter-min-price",
+    "filter-max-price", "filter-min-change", "filter-min-relvol",
+    "filter-min-pressure", "filter-min-ignition", "filter-min-coverage",
+    "filter-news", "filter-sentiment", "filter-max-float",
+  ];
+  var parts = [];
+  ids.forEach(function (id) {
+    var node = el(id);
+    if (!node || !node.value) return;
+    parts.push(id.replace("filter-", "") + "=" + String(node.value).trim());
+  });
+  return parts.length ? parts.join(" | ") : "none";
+}
+
 function exportCsvDownload() {
-  var rows = state.filteredRows || [];
+  // Export what the user sees: current filters and the active sort order.
+  var rows = sortRows(state.filteredRows || []);
   if (!rows.length) {
     setStatus("No rows to export.", true);
     showToast("No rows to export.", true);
@@ -2011,7 +2066,14 @@ function exportCsvDownload() {
     "symbol", "price", "change_pct", "rel_vol", "days_to_cover",
     "news", "sentiment", "pressure", "ignition", "evidence", "classification", "data_mode",
   ];
-  var lines = [cols.join(",")];
+  var meta = [
+    "# exported_at=" + new Date().toISOString(),
+    "# mode=" + state.mode,
+    "# rows=" + rows.length,
+    "# sort=" + (state.sortKey || "default") + (state.sortKey ? (state.sortDesc ? " desc" : " asc") : ""),
+    "# filters=" + activeFilterSummary(),
+  ];
+  var lines = meta.map(csvEscape).concat([cols.join(",")]);
   rows.forEach(function (row) {
     var rec = scannerCsvRecord(row);
     lines.push(cols.map(function (c) { return csvEscape(rec[c]); }).join(","));
@@ -2020,7 +2082,7 @@ function exportCsvDownload() {
     state.mode === "CURRENT" ? (state.demoNotice ? "demo" : "live") : "frozen"
   ) + "-" + exportTimestamp();
   downloadBlob(stem + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
-  var msg = "Downloaded CSV (" + rows.length + " row(s).";
+  var msg = "Downloaded filtered CSV (" + rows.length + " row(s).";
   setStatus(msg);
   showToast(msg, false);
 }

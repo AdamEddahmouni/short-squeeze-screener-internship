@@ -40,6 +40,7 @@ def test_environment_template_uses_only_safe_placeholders_and_actual_names() -> 
         "LOG_LEVEL",
         "CSRF_PROTECTION",
         "LOCK_SENSITIVE_API",
+        "SQUEEZE_PUBLIC_DEMO",
         "FINVIZ_ENABLED",
         "FINVIZ_API_KEY",
         "NEWSAPI_ENABLED",

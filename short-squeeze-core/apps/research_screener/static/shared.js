@@ -39,8 +39,36 @@ function pressureColor(v) {
 const el = (id) => document.getElementById(id);
 const text = (node, value) => { node.textContent = value; return node; };
 
+let csrfToken = null;
+let csrfPending = null;
+
+async function ensureCsrfToken() {
+  if (csrfToken) return csrfToken;
+  if (!csrfPending) {
+    csrfPending = fetch("/api/csrf-token", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        csrfToken = payload && payload.csrf_token ? payload.csrf_token : null;
+        return csrfToken;
+      })
+      .catch(() => null)
+      .finally(() => { csrfPending = null; });
+  }
+  return csrfPending;
+}
+
 async function getJSON(url, options) {
-  const response = await fetch(url, options);
+  const method = String((options && options.method) || "GET").toUpperCase();
+  let requestOptions = options || {};
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const token = await ensureCsrfToken();
+    if (token) {
+      const headers = new Headers(requestOptions.headers || {});
+      headers.set("X-CSRF-Token", token);
+      requestOptions = Object.assign({}, requestOptions, { headers });
+    }
+  }
+  const response = await fetch(url, requestOptions);
   const payload = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
   if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
   return payload;
@@ -98,9 +126,23 @@ async function getCachedNews(symbol) {
 
 function csvEscape(value) {
   if (value == null || value === "") return "";
-  const s = String(value);
+  const raw = String(value);
+  // Provider headlines are untrusted text. Prefix spreadsheet-active cells so
+  // a download cannot become a formula when opened in Excel or LibreOffice.
+  const s = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
   if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
+}
+
+function applyPublicDemoMode(meta) {
+  if (!meta || !meta.public_demo) return;
+  document.body.classList.add("public-demo");
+  document.querySelectorAll("[data-mutation-control]").forEach((node) => {
+    node.hidden = true;
+    node.style.display = "none";
+    node.setAttribute("aria-hidden", "true");
+    if ("disabled" in node) node.disabled = true;
+  });
 }
 
 function downloadBlob(filename, content, mimeType) {
@@ -109,8 +151,11 @@ function downloadBlob(filename, content, mimeType) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  // Revoking synchronously can leave Chromium with an empty download.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function exportTimestamp() {

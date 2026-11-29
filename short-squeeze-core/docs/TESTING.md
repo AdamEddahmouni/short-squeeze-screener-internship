@@ -7,7 +7,7 @@ python -m pip install -e ".[test]"
 make test
 ```
 
-The `make test` suite is the offline product suite used by CI: **1,766 passed,
+The `make test` suite is the offline product suite used by CI: **1,790 passed,
 43 skipped** at version 0.16.0 (Python 3.12, Linux). It covers the application,
 adapters, evidence, metrics, evaluation, readiness, research, release, and
 calibration packages with synthetic providers. No Finviz, NewsAPI, Finnhub, SEC
@@ -20,6 +20,24 @@ artifacts, a full git baseline, or a running IB Gateway, none of which ship in t
 public repository. A failure there usually means the prerequisite is absent, not
 that the product regressed. Run them only in the environment that owns those
 artifacts.
+
+## Browser smoke
+
+The real-browser smoke test verifies the explicit token flow, cloud-mode CSRF
+enforcement without a `CSRF_PROTECTION` override, the public demo's hidden
+mutation controls and 403 write rejection, and both downloaded CSV files after
+applying a price filter and a descending percent-change sort (asserting the
+exact filtered rows and their order):
+
+```bash
+python -m pip install -e ".[test,browser]"
+python -m playwright install --with-deps chromium
+make test-browser
+```
+
+The `Browser smoke (Playwright)` CI job runs this on pull requests. Each case
+starts its own guided server on a free loopback port and does not contact
+providers.
 
 ## Focused checks
 

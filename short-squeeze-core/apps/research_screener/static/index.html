@@ -48,16 +48,16 @@
   <div class="control-group" id="current-controls" hidden>
     <label class="control-label" for="discovery-profile">Discovery</label>
     <select id="discovery-profile"></select>
-    <button id="btn-discover" class="btn" type="button">Discover now</button>
+    <button id="btn-discover" class="btn" type="button" data-mutation-control>Discover now</button>
     <label class="control-label" for="manual-symbols">Manual</label>
     <input id="manual-symbols" type="text" placeholder="e.g. XNCR PESI" autocomplete="off">
-    <button id="btn-load-current" class="btn" type="button">Add</button>
-    <button id="btn-clear-current" class="btn" type="button">Clear</button>
+    <button id="btn-load-current" class="btn" type="button" data-mutation-control>Add</button>
+    <button id="btn-clear-current" class="btn" type="button" data-mutation-control>Clear</button>
   </div>
 
   <div class="control-group" id="refresh-controls" hidden>
-    <label class="checkbox"><input id="auto-refresh" type="checkbox"> Auto refresh</label>
-    <button id="btn-refresh-now" class="btn" type="button">Refresh now</button>
+    <label class="checkbox" data-mutation-control><input id="auto-refresh" type="checkbox"> Auto refresh</label>
+    <button id="btn-refresh-now" class="btn" type="button" data-mutation-control>Refresh now</button>
     <span id="refresh-clock" class="muted"></span>
   </div>
 
@@ -89,8 +89,8 @@
 
   <div class="control-group right">
     <button id="btn-refresh" class="btn" type="button">Reload</button>
-    <button id="btn-export" class="btn" type="button">Export snapshot</button>
-    <button id="btn-export-csv" class="btn" type="button">Export CSV</button>
+    <button id="btn-export" class="btn" type="button" title="Write all rows as a JSON + CSV snapshot to the server export folder" data-mutation-control>Export snapshot</button>
+    <button id="btn-export-csv" class="btn" type="button" title="Download the filtered rows in the current sort order as CSV">Export CSV</button>
   </div>
 </nav>
 

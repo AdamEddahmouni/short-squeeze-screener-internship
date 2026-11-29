@@ -101,7 +101,7 @@ screener so bootstrap can connect.
 - `READ_ONLY_API=yes` is set in the gateway `railway.toml` so the image starts
   in read-only API mode.
 - Optional screener locks (`CSRF_PROTECTION`, `LOCK_SENSITIVE_API`) are documented
-  in [SECURITY.md](SECURITY.md); they default off so existing cloud URLs stay usable.
+  in [SECURITY.md](SECURITY.md); CSRF defaults on in cloud mode, and `LOCK_SENSITIVE_API` remains opt-in.
 
 ## Troubleshooting
 

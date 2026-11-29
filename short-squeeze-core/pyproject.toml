@@ -19,6 +19,9 @@ dependencies = [
 test = [
     "pytest==8.4.1",
 ]
+browser = [
+    "playwright==1.65.2",
+]
 sentiment = [
     "torch>=2.2.0",
     "transformers>=4.40.0",

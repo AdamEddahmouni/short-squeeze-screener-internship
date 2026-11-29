@@ -3,7 +3,7 @@
   "info": {
     "title": "Short Squeeze Research Screener API",
     "version": "1.0.0",
-    "description": "Read-only research and integration API. No trading or account capabilities. CSRF enforcement and sensitive-route locks are opt-in via CSRF_PROTECTION and LOCK_SENSITIVE_API (default off)."
+    "description": "Read-only research and integration API. No trading or account capabilities. CSRF enforcement defaults on in cloud provider mode (CSRF_PROTECTION=0 is the explicit opt-out); sensitive-route locks are opt-in via LOCK_SENSITIVE_API."
   },
   "servers": [
     {
@@ -52,7 +52,7 @@
       "get": {
         "operationId": "getCsrfToken",
         "summary": "Issue CSRF cookie and token",
-        "description": "Sets HttpOnly cookie squeeze_csrf and returns the matching token. Enforcement is off unless CSRF_PROTECTION=1. When enabled, send header X-CSRF-Token on state-changing requests.",
+        "description": "Sets HttpOnly cookie squeeze_csrf and returns the matching token. Enforcement is on by default in CLOUD_PROVIDER_MODE; set CSRF_PROTECTION=0 to opt out. Local mode is off unless CSRF_PROTECTION=1. Send header X-CSRF-Token on state-changing requests.",
         "responses": {
           "200": {
             "description": "CSRF token payload and Set-Cookie",
@@ -207,7 +207,7 @@
       "post": {
         "operationId": "createResearchExport",
         "summary": "Sanitized research export",
-        "description": "When CSRF_PROTECTION=1, requires cookie squeeze_csrf and header X-CSRF-Token. When LOCK_SENSITIVE_API=1 in cloud mode, the same pair is required.",
+        "description": "In cloud mode, requires cookie squeeze_csrf and header X-CSRF-Token by default. When LOCK_SENSITIVE_API=1 in cloud mode, the same pair is required.",
         "parameters": [
           {
             "name": "X-CSRF-Token",
@@ -216,7 +216,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Required when CSRF_PROTECTION=1 (or when LOCK_SENSITIVE_API=1 blocks this route in cloud mode)"
+            "description": "Required in cloud mode by default (or when LOCK_SENSITIVE_API=1 blocks this route in cloud mode)"
           }
         ],
         "responses": {
@@ -294,7 +294,7 @@
           },
           "csrf_protection": {
             "type": "boolean",
-            "description": "True when CSRF_PROTECTION is enabled in this process"
+            "description": "True when CSRF protection is enabled in this process (cloud default on; explicit CSRF_PROTECTION=0 opts out)"
           },
           "note": {
             "type": "string"

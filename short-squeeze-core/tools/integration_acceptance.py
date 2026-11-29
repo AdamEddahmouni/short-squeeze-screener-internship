@@ -19,6 +19,7 @@ if __package__ in {None, ""}:
 
 API_VERSION = "1.0.0"
 SCHEMA_VERSION = "batch14.integration.v1"
+CSRF_HEADER = "X-CSRF-Token"
 FROZEN_TOTALS = {"PASS": 97, "FAIL": 20, "UNKNOWN": 208}
 METHODOLOGY_IDS = {
     "legacy_prime_setup",
@@ -59,8 +60,11 @@ def _request(
     path: str,
     *,
     method: str = "GET",
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, Any]:
-    request = Request(base_url.rstrip("/") + path, method=method)
+    request = Request(
+        base_url.rstrip("/") + path, method=method, headers=headers or {}
+    )
     try:
         with urlopen(request, timeout=20) as response:
             body = response.read()
@@ -72,6 +76,14 @@ def _request(
             )
     except HTTPError as exc:
         return exc.code, None
+
+
+def _content_type(base_url: str, path: str) -> tuple[int, str]:
+    try:
+        with urlopen(base_url.rstrip("/") + path, timeout=20) as response:
+            return response.status, response.headers.get("Content-Type", "")
+    except HTTPError as exc:
+        return exc.code, ""
 
 
 def _check(
@@ -177,10 +189,22 @@ def run_acceptance(base_url: str) -> AcceptanceResult:
             "Integration manifest mismatch.",
         )
 
+        csrf_status, csrf = _request(base_url, "/api/csrf-token")
+        captured.append(csrf)
+        csrf_token = csrf.get("csrf_token") if isinstance(csrf, dict) else ""
+        _check(
+            checks,
+            "csrf_token",
+            csrf_status == 200 and bool(csrf_token),
+            "CSRF token endpoint is available.",
+            "CSRF token endpoint failed.",
+        )
+
         export_status, exported = _request(
             base_url,
             "/api/export?mode=FROZEN_RESEARCH",
             method="POST",
+            headers={CSRF_HEADER: csrf_token} if csrf_token else None,
         )
         captured.append(exported)
         _check(
@@ -234,6 +258,32 @@ def run_acceptance(base_url: str) -> AcceptanceResult:
             and "Short Squeeze Research Screener" in advanced,
             "Advanced Research dashboard is available.",
             "Advanced Research dashboard is unavailable.",
+        )
+
+        css_status, css_type = _content_type(base_url, "/static/styles.css")
+        js_status, js_type = _content_type(base_url, "/static/shared.js")
+        _check(
+            checks,
+            "static_content_types",
+            css_status == 200
+            and "text/css" in css_type.lower()
+            and js_status == 200
+            and "javascript" in js_type.lower(),
+            "Static assets have the expected content types.",
+            "Static asset content types are missing or wrong.",
+        )
+
+        meta_status, meta = _request(base_url, "/api/meta")
+        captured.append(meta)
+        meta_data = meta if isinstance(meta, dict) else {}
+        guided = bool(meta_data.get("guided_demo"))
+        notice = str(meta_data.get("demo_notice") or "").lower()
+        _check(
+            checks,
+            "guided_banner",
+            meta_status == 200 and (not guided or "synthetic" in notice),
+            "Guided synthetic notice is present when guided mode is active.",
+            "Guided mode is active without a synthetic-data notice.",
         )
 
         encoded = json.dumps(captured, default=str)

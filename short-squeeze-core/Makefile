@@ -253,6 +253,12 @@ test: ## Run the offline product suite (no providers, no IB Gateway)
 print-offline-suite: ## Print the CI test paths (one line)
 	@echo $(OFFLINE_SUITE)
 
+test-browser: ## Run the Playwright CSRF + CSV browser smoke test
+	@printf "\033[32m. Running real-browser CSRF/CSV smoke...\033[0m\n"
+	@mkdir -p .pytest-tmp
+	python -m pytest tests/browser/test_csrf_and_csv_downloads.py \
+		-o addopts="" -p no:cacheprovider --basetemp .pytest-tmp/browser -q
+
 test-quick: precommit-quick ## Run import checks and a fast smoke test
 	@printf "  \033[36mpytest\033[0m  smoke tests ... "; \
 	if python -m pytest tests/test_serialization.py tests/test_contract_validation.py \

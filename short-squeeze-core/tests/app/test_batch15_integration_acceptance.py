@@ -41,6 +41,28 @@ def test_integration_acceptance_passes_against_frozen_http_application(
     assert str(tmp_path) not in result.to_json()
 
 
+def test_acceptance_handles_cloud_csrf_default(tmp_path: Path) -> None:
+    from tools.integration_acceptance import run_acceptance
+
+    server = build_server(
+        find_free_port(9430),
+        export_dir=tmp_path,
+        deployment_mode=DeploymentMode.CLOUD_PROVIDER_MODE,
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        result = run_acceptance(base_url)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.passed is True
+    assert {check.check_id for check in result.checks} >= {"csrf_token", "export"}
+
+
 def test_frozen_acceptance_can_start_without_provider_configuration() -> None:
     from tools.integration_acceptance import run_frozen_acceptance
 
@@ -66,7 +88,10 @@ def test_acceptance_json_has_stable_machine_readable_check_ids() -> None:
         "frozen_totals",
         "methodologies",
         "integration_manifest",
+        "csrf_token",
         "export",
         "no_trading_endpoints",
+        "static_content_types",
+        "guided_banner",
         "no_secret_leakage",
     }.issubset(check_ids)

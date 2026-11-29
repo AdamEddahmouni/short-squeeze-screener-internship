@@ -8,7 +8,7 @@ versioned integration API.
 The application does not place orders, access brokerage accounts, recommend trades,
 or claim predictive validation.
 
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/github/AdamEddahmouni/short-squeeze-screener-internship)
+**No hosted demo is advertised.** Run locally; deployment is an operator-only path.
 
 ## Capabilities
 
