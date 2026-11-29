@@ -255,6 +255,7 @@ print-offline-suite: ## Print the CI test paths (one line)
 
 test-browser: ## Run the Playwright CSRF + CSV browser smoke test
 	@printf "\033[32m. Running real-browser CSRF/CSV smoke...\033[0m\n"
+	@mkdir -p .pytest-tmp
 	python -m pytest tests/browser/test_csrf_and_csv_downloads.py \
 		-o addopts="" -p no:cacheprovider --basetemp .pytest-tmp/browser -q
 
