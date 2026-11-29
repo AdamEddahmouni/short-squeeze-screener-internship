@@ -58,4 +58,14 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Run browser smoke
-        run: make test-browser
+        run: |
+          set +e
+          make test-browser > browser-smoke.log 2>&1
+          status=$?
+          tail -100 browser-smoke.log
+          if [ "$status" -ne 0 ]; then
+            tail -30 browser-smoke.log | while IFS= read -r line; do
+              echo "::error title=Browser smoke failure::$line"
+            done
+          fi
+          exit "$status"
