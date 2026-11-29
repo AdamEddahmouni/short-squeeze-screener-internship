@@ -8,6 +8,10 @@ The app is started on a live HTTP server in three configurations:
 - ``FROZEN_DEMO`` with the public-demo profile, proving the UI hides mutation
   controls and the server rejects writes.
 
+The guided demo's eight fictional rows make the exports deterministic. The CSV
+case applies ``min_price=5`` and a descending percent-change sort in the browser,
+then asserts the exact filtered rows and order in both downloaded CSVs.
+
 Install the optional browser dependency and Chromium first:
 
     python -m pip install -e ".[test,browser]"
@@ -17,6 +21,8 @@ Install the optional browser dependency and Chromium first:
 
 from __future__ import annotations
 
+import csv
+import io
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -34,6 +40,21 @@ from apps.research_screener import session_state
 from apps.research_screener.deployment import DeploymentMode
 from apps.research_screener.guided_demo import build_guided_demo_session
 from apps.research_screener.server import ScreenerHandler, build_server, find_free_port
+
+#: The guided demo has eight rows (DEMO1…DEMO8). A minimum price of 5 drops
+#: DEMO4 (3.10) and DEMO8 (4.45); a descending percent-change sort then orders
+#: the remaining six. Both exports must reproduce exactly these rows and order.
+FILTER_MIN_PRICE = "5"
+EXPECTED_FILTERED_ROWS = (
+    ("DEMO5", "9.6", "29.1503"),
+    ("DEMO1", "7.4", "21.3951"),
+    ("DEMO2", "11.2", "18.4834"),
+    ("DEMO3", "5.85", "13.6275"),
+    ("DEMO7", "6.25", "8.7656"),
+    ("DEMO6", "14.8", "1.4623"),
+)
+EXPECTED_FILTERED_SYMBOLS = ",".join(row[0] for row in EXPECTED_FILTERED_ROWS)
+REFRESH_PATHS = frozenset({"/api/discovery/refresh", "/api/live/refresh"})
 
 
 @contextmanager
@@ -170,6 +191,35 @@ def _parse_csv(text: str) -> tuple[dict[str, str], str, list[str]]:
     return metadata, header, rows
 
 
+def _records(header: str, rows: list[str]) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO("\n".join([header, *rows]))))
+
+
+def _is_screener_response(response) -> bool:
+    return (
+        response.request.method == "GET"
+        and urlparse(response.url).path == "/api/screener"
+    )
+
+
+def _wait_for_refresh_posts(page: Page) -> set[str]:
+    """Click Refresh and wait for both of its POST responses, not a fixed sleep."""
+    seen: set[str] = set()
+
+    def both_refresh_posts(response) -> bool:
+        request = response.request
+        path = urlparse(request.url).path
+        if request.method != "POST" or path not in REFRESH_PATHS:
+            return False
+        seen.add(path)
+        return seen == REFRESH_PATHS
+
+    with page.expect_response(both_refresh_posts, timeout=15000) as last_response:
+        page.click("#btn-refresh-now")
+    assert last_response.value.status == 200
+    return seen
+
+
 def test_csrf_token_flow_and_both_csv_downloads(
     guided_csrf_server: str, tmp_path: Path
 ) -> None:
@@ -206,8 +256,12 @@ def test_csrf_token_flow_and_both_csv_downloads(
         page.on("pageerror", lambda error: page_errors.append(str(error)))
 
         page.goto(base + "/", wait_until="domcontentloaded")
+        # Wait for the guided demo's populated current screen (eight rows), not
+        # just the frozen placeholder, so the refresh wait below cannot match the
+        # page load's own POSTs.
         page.wait_for_function(
-            "document.querySelectorAll('#scanner-body tr').length > 0"
+            """() => document.querySelectorAll('#scanner-body tr[data-symbol]').length === 8
+            && document.querySelector('#btn-mode-live').getAttribute('aria-pressed') === 'true'"""
         )
 
         token = _csrf_payload(page)
@@ -225,8 +279,8 @@ def test_csrf_token_flow_and_both_csv_downloads(
         )
         assert unauthenticated_status == 403
 
-        page.click("#btn-refresh-now")
-        page.wait_for_timeout(1200)
+        refresh_posts = _wait_for_refresh_posts(page)
+        assert refresh_posts == set(REFRESH_PATHS)
 
         authenticated_posts = [post for post in posts if post["has_token"]]
         assert authenticated_posts, "the browser never attached the CSRF header"
@@ -244,31 +298,74 @@ def test_csrf_token_flow_and_both_csv_downloads(
             for response in responses
         )
 
+        # Export what the user selected: filter to price >= 5, then sort by
+        # percent change descending. The displayed rows and the CSV must agree.
+        page.click("#more-filters summary")
+        page.fill("#filter-min-price", FILTER_MIN_PRICE)
+        page.press("#filter-min-price", "Tab")
+        page.click('#scanner-head th[data-key="percentage_change"]')
+        assert (
+            page.get_attribute(
+                '#scanner-head th[data-key="percentage_change"]', "aria-sort"
+            )
+            == "descending"
+        )
+        page.wait_for_function(
+            "expected => Array.from(document.querySelectorAll("
+            "'#scanner-body tr[data-symbol]'))"
+            ".map(row => row.dataset.symbol).join(',') === expected",
+            arg=EXPECTED_FILTERED_SYMBOLS,
+        )
+
         scanner_path, scanner_name = _download_csv(page, tmp_path)
         scanner_text = scanner_path.read_text(encoding="utf-8")
         scanner_meta, scanner_header, scanner_rows = _parse_csv(scanner_text)
         assert scanner_name.endswith(".csv")
         assert scanner_path.stat().st_size > 0
         assert scanner_meta["mode"] == "CURRENT"
-        assert scanner_meta["filters"] == "none"
+        assert scanner_meta["filters"] == f"min_price={FILTER_MIN_PRICE}"
+        assert scanner_meta["sort"] == "percentage_change desc"
         assert len(scanner_header.split(",")) == 12
         assert scanner_header.startswith("symbol,price,change_pct,")
-        assert scanner_rows
+        scanner_records = _records(scanner_header, scanner_rows)
+        assert [
+            (row["symbol"], row["price"], row["change_pct"]) for row in scanner_records
+        ] == list(EXPECTED_FILTERED_ROWS)
 
         page.goto(base + "/advanced", wait_until="domcontentloaded")
         page.wait_for_function(
-            "document.querySelectorAll('#screener-body tr').length > 0"
+            "() => document.querySelector('#row-count').textContent.trim() === '8 symbols'"
         )
+        page.click("#btn-more-filters")
+        with page.expect_response(_is_screener_response, timeout=15000) as sort_response:
+            page.select_option("#sort-key", "percentage_change")
+        assert sort_response.value.status == 200
+        with page.expect_response(_is_screener_response, timeout=15000) as desc_response:
+            page.check("#sort-desc")
+        assert desc_response.value.status == 200
+        with page.expect_response(_is_screener_response, timeout=15000) as filter_response:
+            page.fill("#filter-min-price", FILTER_MIN_PRICE)
+            page.press("#filter-min-price", "Tab")
+        assert filter_response.value.status == 200
+        page.wait_for_function(
+            "() => document.querySelector('#row-count').textContent.trim() === '6 symbols'"
+        )
+
         advanced_path, advanced_name = _download_csv(page, tmp_path)
         advanced_text = advanced_path.read_text(encoding="utf-8")
         advanced_meta, advanced_header, advanced_rows = _parse_csv(advanced_text)
         assert advanced_name.endswith(".csv")
         assert advanced_path.stat().st_size > 0
         assert advanced_meta["mode"] == "CURRENT"
-        assert advanced_meta["filters"] == "none"
+        assert advanced_meta["filters"] == f"min_price={FILTER_MIN_PRICE}"
+        assert advanced_meta["sort"] == "percentage_change desc"
         assert len(advanced_header.split(",")) > 40
         assert advanced_header.startswith("symbol,data_mode,mode_label,")
-        assert advanced_rows
+        advanced_records = _records(advanced_header, advanced_rows)
+        assert [
+            (row["symbol"], row["last"], row["percentage_change"])
+            for row in advanced_records
+        ] == list(EXPECTED_FILTERED_ROWS)
 
         assert page_errors == []
 

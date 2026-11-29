@@ -25,7 +25,9 @@ artifacts.
 
 The real-browser smoke test verifies the explicit token flow, cloud-mode CSRF
 enforcement without a `CSRF_PROTECTION` override, the public demo's hidden
-mutation controls and 403 write rejection, and both downloaded CSV files:
+mutation controls and 403 write rejection, and both downloaded CSV files after
+applying a price filter and a descending percent-change sort (asserting the
+exact filtered rows and their order):
 
 ```bash
 python -m pip install -e ".[test,browser]"
