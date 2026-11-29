@@ -7,6 +7,7 @@ live provider for its frozen demo.
 
 from __future__ import annotations
 
+import csv
 import json
 import threading
 import urllib.request
@@ -210,6 +211,46 @@ def test_current_export_carries_missingness_and_no_credentials(tmp_path):
         cells = line.split(",")
         assert "0" not in {cells[header.split(",").index("float_shares")]}
     session_state.reset_session()
+
+
+def _current_snapshot_with_headline(headline: str):
+    session = session_state.reset_session(
+        session_state.ScreenerSession(provider=SyntheticProvider())
+    )
+    session.refresh_discovery("BROAD_MOVERS")
+    session.refresh_all()
+    payload = snapshot_module.current_snapshot()
+    payload["rows"][0].setdefault("fields", {})["latest_headline"] = {
+        "value": headline,
+        "status": "KNOWN",
+    }
+    return payload
+
+
+@pytest.mark.parametrize(
+    "headline",
+    ["=1+1", "+SUM(A1)", "-2+3", "@SUM(A1)", "\t=cmd", "\r=cmd"],
+)
+def test_export_neutralizes_spreadsheet_formulas(tmp_path, headline):
+    payload = _current_snapshot_with_headline(headline)
+    try:
+        written = export_module.write_export(payload, tmp_path)
+        with Path(written["csv"]).open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert rows[0]["latest_headline"] == "'" + headline
+    finally:
+        session_state.reset_session()
+
+
+def test_export_preserves_plain_text_headlines(tmp_path):
+    payload = _current_snapshot_with_headline("Ordinary headline")
+    try:
+        written = export_module.write_export(payload, tmp_path)
+        with Path(written["csv"]).open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert rows[0]["latest_headline"] == "Ordinary headline"
+    finally:
+        session_state.reset_session()
 
 
 def test_export_refuses_a_credential_shaped_key(tmp_path):

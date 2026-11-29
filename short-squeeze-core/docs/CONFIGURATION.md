@@ -31,6 +31,7 @@ or the deployment secret store—not in source.
 |---|---|---|
 | `CSRF_PROTECTION` | off | Enforce CSRF on state-changing methods |
 | `LOCK_SENSITIVE_API` | off | In cloud mode, require CSRF pair for export/logs/collectors |
+| `SQUEEZE_PUBLIC_DEMO` | off | Read-only public demo. Requires `FROZEN_DEMO`; rejects mutations and sensitive reads; skips live bootstrap and collectors. |
 
 See [SECURITY.md](SECURITY.md). These flags are read by the HTTP server from the
 process environment (not only from `KNOWN_KEYS` credential loading).

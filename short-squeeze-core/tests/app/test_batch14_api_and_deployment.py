@@ -154,6 +154,18 @@ def get_json(base, path):
         return response.status, json.loads(response.read())
 
 
+def test_security_headers_are_present(api_server):
+    with urlopen(api_server + "/", timeout=30) as response:
+        headers = response.headers
+        csp = headers.get("Content-Security-Policy", "")
+        assert "default-src 'self'" in csp
+        assert "script-src 'self'" in csp
+        assert "style-src 'self' 'unsafe-inline'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert headers.get("Referrer-Policy") == "no-referrer"
+        assert "camera=()" in headers.get("Permissions-Policy", "")
+
+
 def test_health_readiness_methodology_and_manifest_routes_are_versioned(api_server):
     for path in (
         "/health",

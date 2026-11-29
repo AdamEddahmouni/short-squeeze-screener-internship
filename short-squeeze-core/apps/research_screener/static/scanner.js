@@ -11,6 +11,7 @@ const state = {
   sortDesc: false,
   mode: "FROZEN",
   demoNotice: null,
+  publicDemo: false,
   triageFilter: "",
   blockerFilter: null,
   blockerOpen: false,
@@ -1332,6 +1333,10 @@ async function loadAndRender(url, mode) {
 }
 
 function startAutoRefresh() {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
   state.autoTimer = setInterval(function () {
     if (state.mode === "CURRENT") {
@@ -1345,6 +1350,8 @@ async function loadMeta() {
   try {
     var meta = await getJSON("/api/meta");
     state.demoNotice = meta.demo_notice || null;
+    state.publicDemo = !!(meta && meta.public_demo);
+    applyPublicDemoMode(meta);
     if (state.demoNotice) {
       var liveBtn = el("btn-mode-live");
       if (liveBtn) {
@@ -1364,8 +1371,25 @@ async function loadScanner() {
   // 1. Render frozen instantly so the page isn't blank — but DON'T show the frozen banner
   var frozenPromise = loadAndRender("/api/screener?mode=FROZEN_RESEARCH", "FROZEN");
 
-  // 2. In parallel, run live discovery — this populates the session asynchronously
+  // 2. In parallel, read the current screen. A public demo must not trigger
+  // discovery or provider refreshes; its guided session is already populated.
   var livePromise = (async function () {
+    if (state.publicDemo) {
+      // The guided session is already populated at startup. Read it, but never
+      // trigger discovery or a provider refresh from a public demo.
+      try {
+        var publicResp = await fetch("/api/screener?mode=CURRENT");
+        if (publicResp.ok) {
+          var publicLive = await publicResp.json();
+          if (publicLive && publicLive.rows && publicLive.rows.length) {
+            return { ok: true, data: publicLive };
+          }
+        }
+      } catch (publicError) {
+        // Fall through to the frozen surface below.
+      }
+      return { ok: false, reason: "public demo is read-only" };
+    }
     try {
       var discResp = await fetch("/api/discovery/refresh", { method: "POST" });
       var discData = await discResp.json().catch(function(){ return {}; });
@@ -1391,7 +1415,11 @@ async function loadScanner() {
   // 3. Wait for frozen to render first so user sees data instantly
   var frozenPayload = await frozenPromise;
   if (frozenPayload) {
-    setStatus("Frozen ready \u00b7 discovering live candidates...");
+    setStatus(
+      state.publicDemo
+        ? "Frozen ready \u00b7 public demo is read-only"
+        : "Frozen ready \u00b7 discovering live candidates..."
+    );
     resetRefreshTimer();
   } else {
     setStatus("Awaiting data...", true);
@@ -1417,8 +1445,10 @@ async function loadScanner() {
       state.rows.length + " candidates [" + (state.demoNotice ? "DEMO" : "LIVE") + "] \u00b7 "
       + (Date.now() - pct) + "ms"
     );
-    startAutoRefresh();
-    el("auto-refresh").checked = true;
+    if (!state.publicDemo) {
+      startAutoRefresh();
+      el("auto-refresh").checked = true;
+    }
   } else {
     // Live didn't produce rows — keep frozen visible with a clean banner
     if (frozenPayload) {
@@ -1434,6 +1464,10 @@ async function loadScanner() {
 }
 
 async function refreshNow() {
+  if (state.publicDemo) {
+    loadScanner();
+    return;
+  }
   if (state.mode === "CURRENT") {
     refreshLive();
   } else {
@@ -1532,6 +1566,10 @@ function switchMode(mode) {
 }
 
 async function setAutoRefresh(enabled) {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   try {
     var params = new URLSearchParams({ enabled: enabled ? "true" : "false" });
     await getJSON("/api/live/auto?" + params.toString(), { method: "POST" });

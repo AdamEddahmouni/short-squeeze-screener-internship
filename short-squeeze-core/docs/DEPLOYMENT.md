@@ -64,6 +64,7 @@ make check-railway-mirror
 | `FINVIZ_API_KEY` / `FINNHUB_KEY` | For live cloud screening |
 | `NEWSAPI_KEY` | Optional |
 | `CSRF_PROTECTION` / `LOCK_SENSITIVE_API` | Optional; default off |
+| `SQUEEZE_PUBLIC_DEMO` | `1` for a read-only `FROZEN_DEMO` public demo; requires `HOST=0.0.0.0` to accept external connections |
 
 Do not configure a local-only IBKR probe. Optional IB Gateway sidecar:
 full walkthrough in [railway-ib-gateway.md](railway-ib-gateway.md)
@@ -74,6 +75,14 @@ full walkthrough in [railway-ib-gateway.md](railway-ib-gateway.md)
 ```bash
 make deploy
 ```
+
+The GitHub Actions deploy is gated by reusable calls to the offline product
+suite and the public release audit. A red check prevents the upload; the job
+only writes a deployment success status after `/health` passes.
+
+For a read-only public demo, use `SQUEEZE_APP_MODE=FROZEN_DEMO`,
+`SQUEEZE_PUBLIC_DEMO=1`, `HOST=0.0.0.0`, and no provider credentials. See
+[SECURITY.md](SECURITY.md#public-demo-profile-read-only).
 
 4. Smoke:
 

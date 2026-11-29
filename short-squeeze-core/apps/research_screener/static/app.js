@@ -19,6 +19,7 @@ const state = {
   summary: null,
   comparisonRows: [],
   demoNotice: null,
+  publicDemo: false,
 };
 
 /* ------------------------------------------------------------------ fetching */
@@ -199,6 +200,8 @@ async function loadMeta() {
   try {
     const meta = await getJSON("/api/meta");
     state.demoNotice = meta.demo_notice || null;
+    state.publicDemo = !!(meta && meta.public_demo);
+    applyPublicDemoMode(meta);
   } catch (error) {
     // Presentation context only; never block the dashboard on it.
   }
@@ -438,6 +441,10 @@ function renderProfileCriteria() {
 }
 
 async function runDiscovery() {
+  if (state.publicDemo) {
+    setStatus("Discovery is disabled in the public demo.", true);
+    return;
+  }
   setStatus("Running provider discovery…");
   try {
     const params = new URLSearchParams({ profile: el("discovery-profile").value });
@@ -457,6 +464,11 @@ async function runDiscovery() {
 }
 
 async function refreshNow() {
+  if (state.publicDemo) {
+    await loadScreener();
+    await loadHealth();
+    return;
+  }
   setStatus("Refreshing current evidence…");
   try {
     await getJSON("/api/live/refresh", { method: "POST" });
@@ -469,6 +481,10 @@ async function refreshNow() {
 }
 
 async function setAutoRefresh(enabled) {
+  if (state.publicDemo) {
+    el("auto-refresh").checked = false;
+    return;
+  }
   try {
     const params = new URLSearchParams({ enabled: enabled ? "true" : "false" });
     state.summary = await getJSON(`/api/live/auto?${params.toString()}`, { method: "POST" });
@@ -1299,6 +1315,10 @@ async function loadResearchSummary() {
 /* -------------------------------------------------------------------- export */
 
 async function doExport() {
+  if (state.publicDemo) {
+    setStatus("Server-side export is disabled in the public demo. Use Export CSV.", true);
+    return;
+  }
   setStatus("Exporting…");
   const params = new URLSearchParams({ mode: state.mode });
   try {

@@ -27,12 +27,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      reconcile_statuses:
-        description: "Backfill green Railway GitHub statuses on recent main commits"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -43,50 +37,17 @@ env:
   DEPLOY_URL: https://short-squeeze-screener-production.up.railway.app
 
 jobs:
-  reconcile-statuses:
-    if: github.event_name == 'workflow_dispatch' && inputs.reconcile_statuses == true
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      statuses: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 30
+  # Production is gated on the same checks that protect main. Reusable
+  # workflow calls keep the commands in one place and make the dependency
+  # explicit, so a red suite cannot reach the deploy job.
+  offline-suite:
+    uses: ./.github/workflows/test.yml
 
-      - name: Reconcile Railway commit statuses on main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          CONTEXT="${RAILWAY_GITHUB_STATUS_CONTEXT}"
-          URL="${DEPLOY_URL}"
-          while read -r sha; do
-            [ -z "$sha" ] && continue
-            state=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/status" --jq .state)
-            if [ "$state" = "success" ]; then
-              echo "skip $sha (already success)"
-              continue
-            fi
-            echo "reconcile $sha (was $state)"
-            gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" \
-              -f state=success \
-              -f target_url="$URL" \
-              -f description="Production deployment healthy" \
-              -f context="$CONTEXT" \
-              --silent
-            gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" \
-              -f state=success \
-              -f target_url="$URL" \
-              -f description="Deployed to Railway" \
-              -f context="Deploy to Railway" \
-              --silent || true
-          done < <(git log main --format=%H -25)
+  release-audit:
+    uses: ./.github/workflows/public-release-audit.yml
 
   deploy:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.reconcile_statuses != true)
+    needs: [offline-suite, release-audit]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -225,6 +186,7 @@ jobs:
           exit 1
 
   deploy-ib-gateway:
+    needs: deploy
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:

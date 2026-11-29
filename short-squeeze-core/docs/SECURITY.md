@@ -40,6 +40,33 @@ If a CSRF cookie is already present, mutating requests validate it even when
 Enable only after clients can obtain and send the token pair. Recipe:
 [how-to-guides.md](how-to-guides.md#enable-optional-security-locks).
 
+## Public demo profile (read-only)
+
+Use `SQUEEZE_PUBLIC_DEMO=1` for a credential-free public demonstration. It
+requires `FROZEN_DEMO` and fails closed in any provider-capable mode.
+
+```bash
+SQUEEZE_APP_MODE=FROZEN_DEMO \
+GUIDED_DEMO=1 \
+SQUEEZE_PUBLIC_DEMO=1 \
+HOST=0.0.0.0 \
+PORT=8080 \
+python -m apps.research_screener --no-browser
+```
+
+The profile rejects every POST/PUT/PATCH/DELETE request, blocks
+`/api/export`, `/api/logs/*`, `/api/collectors/*`, and `/api/phase-3d/*`,
+ignores `refresh=true` on read routes, skips live bootstrap and collectors, and
+applies a stricter 120-request-per-minute, per-IP cap. Do not set provider
+credentials on the demo service; the mode check prevents them from being used.
+
+The server sends a same-origin Content-Security-Policy (scripts are restricted;
+inline style attributes remain allowed for the existing UI), `Referrer-Policy`,
+`Permissions-Policy`, and HSTS when the request arrives over HTTPS. The public
+demo should still be placed behind a platform TLS terminator and, if it is
+embedded in a portfolio, given a scoped `frame-ancestors` policy rather than
+removing the default frame protection.
+
 ## Deploy mirror integrity
 
 Before Railway upload, run `python tools/check_railway_mirror.py` (or

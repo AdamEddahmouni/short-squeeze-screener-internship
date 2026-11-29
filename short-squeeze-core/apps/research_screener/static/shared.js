@@ -98,9 +98,23 @@ async function getCachedNews(symbol) {
 
 function csvEscape(value) {
   if (value == null || value === "") return "";
-  const s = String(value);
+  const raw = String(value);
+  // Provider headlines are untrusted text. Prefix spreadsheet-active cells so
+  // a download cannot become a formula when opened in Excel or LibreOffice.
+  const s = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
   if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
+}
+
+function applyPublicDemoMode(meta) {
+  if (!meta || !meta.public_demo) return;
+  document.body.classList.add("public-demo");
+  document.querySelectorAll("[data-mutation-control]").forEach((node) => {
+    node.hidden = true;
+    node.style.display = "none";
+    node.setAttribute("aria-hidden", "true");
+    if ("disabled" in node) node.disabled = true;
+  });
 }
 
 function downloadBlob(filename, content, mimeType) {
